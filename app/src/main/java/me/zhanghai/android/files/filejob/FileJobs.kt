@@ -636,18 +636,10 @@ class ArchiveFileJob(
         val createdVolumes = mutableListOf<Path>()
         val provider = VolumeChannelProvider { index ->
             val volumeFile = volumeFile(index)
-            val options = if (index == 0) {
-                arrayOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
-            } else {
-                // Later volumes are program-generated names (".002", ".003", ...); a stale
-                // leftover from a previous failed/interrupted job must not block us with
-                // FileAlreadyExistsException, so overwrite it instead of CREATE_NEW.
-                arrayOf(
-                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                    StandardOpenOption.WRITE
-                )
-            }
-            val channel = volumeFile.newByteChannel(*options)
+            // Never overwrite an existing file; it may not be ours.
+            val channel = volumeFile.newByteChannel(
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
+            )
             createdVolumes.add(volumeFile)
             if (splitSize > 0L) {
                 transferInfo.currentVolume = index + 1
@@ -667,9 +659,8 @@ class ArchiveFileJob(
             successful = true
         } finally {
             if (!successful) {
-                val toDelete = if (createdVolumes.isNotEmpty()) createdVolumes
-                    else listOf(archiveFile)
-                for (file in toDelete) {
+                // Only delete what this job created, never a pre-existing file.
+                for (file in createdVolumes) {
                     try {
                         file.deleteIfExists()
                     } catch (e: IOException) {

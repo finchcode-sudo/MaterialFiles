@@ -144,7 +144,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     private fun applyExtension(format: String) {
         val current = nameEdit.text?.toString().orEmpty()
         if (current.isBlank()) return
-        val base = current.substringBeforeLast('.')
+        val base = stripArchiveExtension(current)
         val ext = when (format) {
             "ZIP" -> "zip"
             "7Z" -> "7z"
@@ -159,8 +159,9 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
 
     private fun onConfirm() {
         val formatLabel = formatAuto.text.toString().ifBlank { "ZIP" }
-        val baseName = nameEdit.text?.toString().orEmpty().trim()
-            .substringBeforeLast('.')
+        nameLayout.error = null
+        passwordLayout.error = null
+        val baseName = stripArchiveExtension(nameEdit.text?.toString().orEmpty().trim())
         if (baseName.isEmpty()) {
             nameLayout.error = getString(R.string.file_name_error_empty)
             return
@@ -176,15 +177,25 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         }
         val splitSize = splitOptions[splitAuto.text.toString()] ?: 0L
         if (listener.hasFileWithName(name) ||
-            (splitSize > 0L && listener.hasFileWithName("$name.001"))) {
+            (splitSize > 0L && (1..MAX_SPLIT_VOLUMES_TO_CHECK).any {
+                listener.hasFileWithName("$name.%03d".format(it))
+            })) {
             nameLayout.error = getString(R.string.file_name_error_already_exists)
             return
         }
         val format = formatOptions[formatLabel] ?: Archive.FORMAT_ZIP
         val filter = filterForFormat[formatLabel] ?: Archive.FILTER_NONE
-        val password = if (encryptionAuto.text.toString() != "None" &&
-            formatLabel == "ZIP") {
-            passwordEdit.text?.toString()?.takeIf { it.isNotEmpty() }
+        val password = if (encryptionAuto.text.toString() != "None") {
+            if (formatLabel != "ZIP") {
+                passwordLayout.error = getString(R.string.file_create_archive_encryption_zip_only)
+                return
+            }
+            val enteredPassword = passwordEdit.text?.toString().orEmpty()
+            if (enteredPassword.isEmpty()) {
+                passwordLayout.error = getString(R.string.file_create_archive_password_required)
+                return
+            }
+            enteredPassword
         } else {
             null
         }
@@ -195,6 +206,19 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     }
 
     companion object {
+        private const val MAX_SPLIT_VOLUMES_TO_CHECK = 200
+
+        private val archiveExtensions =
+            listOf(".tar.gz", ".tar.xz", ".tar.zst", ".zip", ".7z", ".tar")
+
+        /** Strips only a known archive extension, so names like "v1.2.3" stay intact. */
+        private fun stripArchiveExtension(name: String): String {
+            val lowerName = name.lowercase()
+            val extension = archiveExtensions.firstOrNull { lowerName.endsWith(it) }
+                ?: return name
+            return name.dropLast(extension.length)
+        }
+
         fun show(files: FileItemSet, fragment: Fragment) {
             CreateArchiveDialogFragment().putArgs(Args(files)).show(fragment)
         }

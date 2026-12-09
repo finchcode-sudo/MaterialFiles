@@ -24,6 +24,7 @@ import me.zhanghai.android.files.provider.root.rootContext
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import java.io.Closeable
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -134,9 +135,15 @@ object ArchiveReader {
         file: Path,
         passwords: List<String>
     ): Pair<ReadArchive, ArchiveCloseable> {
+        val volumes = findVolumes(file)
         val channel = try {
-            CacheSizeSeekableByteChannel(openVolumeAwareChannel(file))
+            CacheSizeSeekableByteChannel(openVolumeAwareChannel(file, volumes))
         } catch (e: Exception) {
+            if (volumes.size > 1) {
+                // Falling back to reading a single volume would only produce a misleading
+                // "corrupted archive" error.
+                throw e as? IOException ?: IOException(e)
+            }
             e.printStackTrace()
             null
         }
@@ -175,17 +182,26 @@ object ArchiveReader {
         val fileName = file.fileName?.toString().orEmpty()
         val match = volumeSuffixRegex.matchEntire(fileName) ?: return listOf(file)
         val baseName = match.groupValues[1]
+        val selectedNumber = match.groupValues[2].toLongOrNull() ?: return listOf(file)
         val parent = file.parent ?: return listOf(file)
+        // Without a ".001" this is not a split archive (e.g. "report.2020").
+        if (!parent.resolve("$baseName.001").exists()) {
+            return listOf(file)
+        }
         val volumes = mutableListOf<Path>()
         var index = 1
         while (true) {
             val suffix = index.toString().padStart(3, '0')
             val volumePath = parent.resolve("$baseName.$suffix")
-            if (index > 1 && !volumePath.exists()) {
+            if (!volumePath.exists()) {
                 break
             }
             volumes.add(volumePath)
             index++
+        }
+        if (selectedNumber > volumes.size) {
+            val missingSuffix = (volumes.size + 1).toString().padStart(3, '0')
+            throw FileNotFoundException("Missing volume: $baseName.$missingSuffix")
         }
         return volumes
     }
@@ -203,8 +219,7 @@ object ArchiveReader {
      * just open [file] itself.
      */
     @Throws(IOException::class)
-    private fun openVolumeAwareChannel(file: Path): SeekableByteChannel {
-        val volumes = findVolumes(file)
+    private fun openVolumeAwareChannel(file: Path, volumes: List<Path>): SeekableByteChannel {
         return if (volumes.size <= 1) {
             file.newByteChannel()
         } else {
@@ -226,6 +241,8 @@ object ArchiveReader {
         private var currentIndex = -1
         private var currentChannel: SeekableByteChannel? = null
         private var currentPosition = 0L
+        // Logical position that [currentChannel] is currently at, or -1 if unknown.
+        private var currentChannelPosition = -1L
         private var open = true
 
         init {
@@ -238,22 +255,38 @@ object ArchiveReader {
         }
 
         private fun volumeIndexForPosition(position: Long): Int {
-            var index = volumeStartOffsets.binarySearch(position)
-            if (index < 0) {
-                index = -(index + 2)
+            // First volume whose end offset is beyond position; this also skips empty volumes.
+            var low = 0
+            var high = volumes.size - 1
+            while (low < high) {
+                val mid = (low + high) ushr 1
+                if (volumeStartOffsets[mid + 1] > position) {
+                    high = mid
+                } else {
+                    low = mid + 1
+                }
             }
-            return index.coerceIn(0, volumes.size - 1)
+            return low
         }
 
         @Throws(IOException::class)
-        private fun ensureChannelFor(position: Long) {
+        private fun ensureChannelFor(position: Long): SeekableByteChannel {
             val index = volumeIndexForPosition(position)
-            if (index != currentIndex) {
-                currentChannel?.close()
+            if (index != currentIndex || currentChannel == null) {
+                val oldChannel = currentChannel
+                currentChannel = null
+                currentIndex = -1
+                currentChannelPosition = -1L
+                oldChannel?.close()
                 currentChannel = volumes[index].newByteChannel()
                 currentIndex = index
             }
-            currentChannel!!.position(position - volumeStartOffsets[index])
+            val channel = currentChannel!!
+            if (currentChannelPosition != position) {
+                channel.position(position - volumeStartOffsets[index])
+                currentChannelPosition = position
+            }
+            return channel
         }
 
         @Throws(IOException::class)
@@ -264,7 +297,7 @@ object ArchiveReader {
             if (currentPosition >= totalSize) {
                 return -1
             }
-            ensureChannelFor(currentPosition)
+            val channel = ensureChannelFor(currentPosition)
             val volumeEnd = volumeStartOffsets[currentIndex + 1]
             val remainingInVolume = volumeEnd - currentPosition
             val oldLimit = dst.limit()
@@ -272,12 +305,13 @@ object ArchiveReader {
                 dst.limit(dst.position() + remainingInVolume.toInt())
             }
             val read = try {
-                currentChannel!!.read(dst)
+                channel.read(dst)
             } finally {
                 dst.limit(oldLimit)
             }
             if (read > 0) {
                 currentPosition += read
+                currentChannelPosition += read
             }
             return read
         }
@@ -290,6 +324,7 @@ object ArchiveReader {
 
         @Throws(IOException::class)
         override fun position(newPosition: Long): SeekableByteChannel = apply {
+            require(newPosition >= 0) { "newPosition $newPosition is negative" }
             currentPosition = newPosition
         }
 

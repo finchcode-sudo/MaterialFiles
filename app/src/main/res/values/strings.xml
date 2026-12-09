@@ -817,6 +817,8 @@
     <string name="file_create_archive_delete_source">Delete source files after archiving</string>
     <string name="file_create_archive_separate">Create separate archive for each file</string>
     <string name="file_create_archive_creating">Creating archive…</string>
+    <string name="file_create_archive_password_required">Enter a password, or set encryption to None</string>
+    <string name="file_create_archive_encryption_zip_only">Encryption is only supported for ZIP</string>
     <string name="file_item_action_move">Move to</string>
     <string name="file_item_action_move_to">Move to</string>
 </resources>

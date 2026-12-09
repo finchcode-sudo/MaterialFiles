@@ -34,7 +34,6 @@ class VolumeWriter(
     private var currentChannel: SeekableByteChannel? = null
     private var currentIndex = -1
     private var bytesInCurrent = 0L
-    private var totalWritten = 0L
     private var closed = false
 
     /** 已产出（含正在写的）卷数量，用于失败清理。 */
@@ -53,16 +52,11 @@ class VolumeWriter(
             while (buffer.hasRemaining()) {
                 channel.write(buffer)
             }
-            totalWritten += buffer.limit().toLong()
             return
         }
         while (buffer.hasRemaining()) {
             val channel = ensureOpen()
             val remainingInVolume = volumeSize - bytesInCurrent
-            if (remainingInVolume <= 0L) {
-                closeCurrent()
-                continue
-            }
             val writable = minOf(remainingInVolume, buffer.remaining().toLong()).toInt()
             val dup = buffer.duplicate()
             dup.limit(buffer.position() + writable)
@@ -71,7 +65,6 @@ class VolumeWriter(
             }
             buffer.position(buffer.position() + writable)
             bytesInCurrent += writable
-            totalWritten += writable
             if (bytesInCurrent >= volumeSize) {
                 closeCurrent()
             }
