@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (c) 2019 Hai Zhang <dreaming.in.code.zh@gmail.com>
+  ~ All Rights Reserved.
+  -->
+
+<merge
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <com.leinardi.android.speeddial.SpeedDialOverlayLayout
+        android:id="@+id/speedDialOverlayLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="fill"
+        android:fitsSystemWindows="true" />
+
+    <!-- ✅ "+" 按钮挪到了工具栏放大镜左边（见 file_list.xml 菜单的 action_new），
+         这个浮动 FAB 容器改成 gone。speedDialView 对象本身还留着（后面代码里
+         inflate/setOnActionSelectedListener/返回键回调都还引用它），只是不再显示，
+         这样不用去改动那些已有的 Kotlin 逻辑，风险最小。 -->
+    <FrameLayout
+        android:id="@+id/speedDialContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:elevation="@dimen/sd_open_elevation"
+        android:fitsSystemWindows="true">
+
+        <me.zhanghai.android.files.ui.ThemedSpeedDialView
+            android:id="@+id/speedDialView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|bottom"
+            android:layout_margin="@dimen/screen_edge_margin_minus_16dp"
+            app:sdMainFabAnimationRotateAngle="135"
+            app:sdMainFabClosedSrc="@drawable/add_icon_white_24dp"
+            app:sdOverlayLayout="@id/speedDialOverlayLayout" />
+    </FrameLayout>
+</merge>

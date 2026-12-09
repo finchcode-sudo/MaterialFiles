@@ -1,0 +1,217 @@
+/*
+ * Copyright (c) 2019 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ *
+ * UI ported from ZipXtract (GPL-3.0) CreateArchiveDialogFragment.
+ */
+package me.zhanghai.android.files.filelist
+
+import android.app.Dialog
+import android.os.Bundle
+import android.widget.ArrayAdapter
+import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import kotlinx.parcelize.Parcelize
+import me.zhanghai.android.files.R
+import me.zhanghai.android.files.util.ParcelableArgs
+import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.util.layoutInflater
+import me.zhanghai.android.files.util.putArgs
+import me.zhanghai.android.files.util.show
+import me.zhanghai.android.libarchive.Archive
+
+class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
+    private val args by args<Args>()
+
+    private val listener: Listener
+        get() = requireParentFragment() as Listener
+
+    private val formatOptions = linkedMapOf(
+        "ZIP" to Archive.FORMAT_ZIP,
+        "7Z" to Archive.FORMAT_7ZIP,
+        "TAR" to Archive.FORMAT_TAR,
+        "TAR.GZ" to Archive.FORMAT_TAR,
+        "TAR.XZ" to Archive.FORMAT_TAR,
+        "TAR.ZSTD" to Archive.FORMAT_TAR
+    )
+    private val filterForFormat = linkedMapOf(
+        "ZIP" to Archive.FILTER_NONE,
+        "7Z" to Archive.FILTER_NONE,
+        "TAR" to Archive.FILTER_NONE,
+        "TAR.GZ" to Archive.FILTER_GZIP,
+        "TAR.XZ" to Archive.FILTER_XZ,
+        "TAR.ZSTD" to Archive.FILTER_ZSTD
+    )
+    private val compressionOptions = listOf(
+        "No Compression", "Fastest", "Fast", "Normal", "Maximum", "Ultra"
+    )
+    private val encryptionOptions = listOf(
+        "None", "AES-256 (data only)", "AES-256 (data and file names)"
+    )
+    private val splitOptions = linkedMapOf(
+        "None" to 0L,
+        "10 MB" to 10L * 1024 * 1024,
+        "50 MB" to 50L * 1024 * 1024,
+        "100 MB" to 100L * 1024 * 1024,
+        "500 MB" to 500L * 1024 * 1024,
+        "1 GB" to 1024L * 1024 * 1024
+    )
+
+    private lateinit var nameEdit: android.widget.EditText
+    private lateinit var nameLayout: com.google.android.material.textfield.TextInputLayout
+    private lateinit var formatAuto: MaterialAutoCompleteTextView
+    private lateinit var compressionAuto: MaterialAutoCompleteTextView
+    private lateinit var encryptionAuto: MaterialAutoCompleteTextView
+    private lateinit var passwordLayout: com.google.android.material.textfield.TextInputLayout
+    private lateinit var passwordEdit: android.widget.EditText
+    private lateinit var splitAuto: MaterialAutoCompleteTextView
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val context = requireContext()
+        val root = context.layoutInflater.inflate(R.layout.dialog_create_archive, null, false)
+
+        nameLayout = root.findViewById(R.id.nameLayout)
+        nameEdit = root.findViewById(R.id.nameEditText)
+        formatAuto = root.findViewById(R.id.formatAutoComplete)
+        compressionAuto = root.findViewById(R.id.compressionMethodAutoComplete)
+        encryptionAuto = root.findViewById(R.id.encryptionAutoComplete)
+        passwordLayout = root.findViewById(R.id.passwordLayout)
+        passwordEdit = root.findViewById(R.id.passwordEditText)
+        splitAuto = root.findViewById(R.id.splitAutoComplete)
+
+        val dialog = MaterialAlertDialogBuilder(context, R.style.MaterialDialog)
+            .setTitle(R.string.file_create_archive_title)
+            .setView(root)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+
+        initDropdowns(context)
+        initDefaultName()
+        return dialog
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val dialog = dialog as? androidx.appcompat.app.AlertDialog ?: return
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            .setOnClickListener { onConfirm() }
+        dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
+            .setOnClickListener { dismiss() }
+    }
+
+    private fun initDropdowns(context: android.content.Context) {
+        formatAuto.setAdapter(
+            ArrayAdapter(context, android.R.layout.simple_list_item_1, formatOptions.keys.toList())
+        )
+        formatAuto.setText("ZIP", false)
+        compressionAuto.setAdapter(
+            ArrayAdapter(context, android.R.layout.simple_list_item_1, compressionOptions)
+        )
+        compressionAuto.setText("Fast", false)
+        encryptionAuto.setAdapter(
+            ArrayAdapter(context, android.R.layout.simple_list_item_1, encryptionOptions)
+        )
+        encryptionAuto.setText("None", false)
+        splitAuto.setAdapter(
+            ArrayAdapter(context, android.R.layout.simple_list_item_1, splitOptions.keys.toList())
+        )
+        splitAuto.setText("None", false)
+        encryptionAuto.setOnItemClickListener { _, _, position, _ ->
+            val hasEncryption = position != 0
+            passwordLayout.visibility =
+                if (hasEncryption) android.view.View.VISIBLE else android.view.View.GONE
+            passwordLayout.isEnabled = hasEncryption
+            if (!hasEncryption) {
+                passwordEdit.text?.clear()
+            }
+        }
+        // Match initial "None" selection above.
+        passwordLayout.visibility = android.view.View.GONE
+    }
+
+    private fun initDefaultName() {
+        val files = args.files
+        val baseName = if (files.size == 1) {
+            files.single().path.fileName.toString().substringBeforeLast('.')
+        } else {
+            files.first().path.parent?.fileName?.toString() ?: "archive"
+        }
+        nameEdit.setText("$baseName.zip")
+    }
+
+    private fun applyExtension(format: String) {
+        val current = nameEdit.text?.toString().orEmpty()
+        if (current.isBlank()) return
+        val base = current.substringBeforeLast('.')
+        val ext = when (format) {
+            "ZIP" -> "zip"
+            "7Z" -> "7z"
+            "TAR" -> "tar"
+            "TAR.GZ" -> "tar.gz"
+            "TAR.XZ" -> "tar.xz"
+            "TAR.ZSTD" -> "tar.zst"
+            else -> "zip"
+        }
+        nameEdit.setText("$base.$ext")
+    }
+
+    private fun onConfirm() {
+        val formatLabel = formatAuto.text.toString().ifBlank { "ZIP" }
+        val baseName = nameEdit.text?.toString().orEmpty().trim()
+            .substringBeforeLast('.')
+        if (baseName.isEmpty()) {
+            nameLayout.error = getString(R.string.file_name_error_empty)
+            return
+        }
+        val name = "$baseName." + when (formatLabel) {
+            "ZIP" -> "zip"
+            "7Z" -> "7z"
+            "TAR" -> "tar"
+            "TAR.GZ" -> "tar.gz"
+            "TAR.XZ" -> "tar.xz"
+            "TAR.ZSTD" -> "tar.zst"
+            else -> "zip"
+        }
+        val splitSize = splitOptions[splitAuto.text.toString()] ?: 0L
+        if (listener.hasFileWithName(name) ||
+            (splitSize > 0L && listener.hasFileWithName("$name.001"))) {
+            nameLayout.error = getString(R.string.file_name_error_already_exists)
+            return
+        }
+        val format = formatOptions[formatLabel] ?: Archive.FORMAT_ZIP
+        val filter = filterForFormat[formatLabel] ?: Archive.FILTER_NONE
+        val password = if (encryptionAuto.text.toString() != "None" &&
+            formatLabel == "ZIP") {
+            passwordEdit.text?.toString()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        val compressionLevel =
+            compressionOptions.indexOf(compressionAuto.text.toString()).takeIf { it >= 0 } ?: 2
+        listener.archive(args.files, name, format, filter, password, splitSize, compressionLevel)
+        dismiss()
+    }
+
+    companion object {
+        fun show(files: FileItemSet, fragment: Fragment) {
+            CreateArchiveDialogFragment().putArgs(Args(files)).show(fragment)
+        }
+    }
+
+    @Parcelize
+    class Args(val files: FileItemSet) : ParcelableArgs
+
+    interface Listener : FileNameDialogFragment.Listener {
+        fun archive(
+            files: FileItemSet,
+            name: String,
+            format: Int,
+            filter: Int,
+            password: String?,
+            splitSize: Long,
+            compressionLevel: Int
+        )
+    }
+}
