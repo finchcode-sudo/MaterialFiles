@@ -74,14 +74,12 @@
         android:duplicateParentState="true"
         android:orientation="vertical">
 
-        <!-- Lint says android:ellipsize="middle" and android:maxLines="1" crashes. -->
+        <!-- Show the whole file name, wrapping onto as many lines as needed. -->
         <TextView
             android:id="@+id/nameText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:duplicateParentState="true"
-            android:marqueeRepeatLimit="marquee_forever"
-            android:singleLine="true"
             android:textAppearance="?textAppearanceListItem" />
 
         <me.zhanghai.android.files.ui.AutoGoneTextView
