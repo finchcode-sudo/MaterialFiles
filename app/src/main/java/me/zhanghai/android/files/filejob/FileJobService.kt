@@ -162,8 +162,15 @@ class FileJobService : Service() {
             startJob(RestoreFileSeLinuxContextJob(path, recursive), context)
         }
 
-        fun save(source: Path, target: Path, context: Context) {
-            startJob(SaveFileJob(source, target), context)
+        fun save(
+            source: Path,
+            target: Path,
+            context: Context,
+            showsResultInline: Boolean = false
+        ): SaveFileJob {
+            val job = SaveFileJob(source, target, showsResultInline)
+            startJob(job, context)
+            return job
         }
 
         fun setGroup(path: Path, group: PosixGroup, recursive: Boolean, context: Context) {

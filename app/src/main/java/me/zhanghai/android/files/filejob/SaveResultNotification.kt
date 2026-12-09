@@ -19,6 +19,12 @@ import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.util.NotificationChannelTemplate
 import me.zhanghai.android.files.util.NotificationTemplate
 
+data class SaveResult(
+    val success: Boolean,
+    val folder: Path? = null,
+    val message: String? = null
+)
+
 val saveResultNotificationTemplate =
     NotificationTemplate(
         NotificationChannelTemplate(

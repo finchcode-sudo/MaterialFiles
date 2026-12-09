@@ -33,6 +33,7 @@ import java8.nio.file.StandardOpenOption
 import java8.nio.file.attribute.BasicFileAttributes
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.BackgroundActivityStarter
@@ -1782,27 +1783,43 @@ private fun FileJob.postRestoreSeLinuxContextNotification(
     )
 }
 
-class SaveFileJob(private val source: Path, private val target: Path) : FileJob() {
+class SaveFileJob(
+    private val source: Path,
+    private val target: Path,
+    // Whether an activity is waiting for [resultFlow] and will show the result itself.
+    @Volatile var showsResultInline: Boolean = false
+) : FileJob() {
+    val resultFlow = MutableStateFlow<SaveResult?>(null)
+
     override fun run() {
-        save(source, target)
+        var result = SaveResult(false)
+        try {
+            result = save(source, target)
+        } finally {
+            resultFlow.value = result
+            if (result.success && !showsResultInline) {
+                // Nobody is showing the result, so tell the user with a notification.
+                if (!postSaveSuccessNotification(service, id, result.folder!!)) {
+                    showToast(result.message!!)
+                }
+            }
+        }
     }
 }
 
 @Throws(IOException::class)
-private fun FileJob.save(source: Path, target: Path) {
+private fun FileJob.save(source: Path, target: Path): SaveResult {
     val scanInfo = scan(source, R.plurals.file_job_copy_scan_notification_title_format)
     val targetParent = target.parent
     val transferInfo = TransferInfo(scanInfo, targetParent)
     val actionAllInfo = ActionAllInfo(replace = true)
     val copied = copy(source, target, false, transferInfo, actionAllInfo)
     if (!copied) {
-        return
+        return SaveResult(false)
     }
     val message =
         getString(R.string.save_as_success_format, getFileName(target), getFileName(targetParent))
-    if (!postSaveSuccessNotification(service, id, targetParent)) {
-        showToast(message)
-    }
+    return SaveResult(true, targetParent, message)
 }
 
 class SetFileGroupJob(
