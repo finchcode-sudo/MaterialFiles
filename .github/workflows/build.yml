@@ -1,0 +1,47 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      # A fixed key (embedded below) keeps the signature identical across builds, so every
+      # APK can be installed over the previous one. Anyone can read it: use it for personal
+      # builds only.
+      - name: Restore fixed signing key
+        run: echo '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' | base64 -d > ci.jks
+
+      - name: Build release APK
+        env:
+          STORE_FILE: ci.jks
+          STORE_PASSWORD: android
+          KEY_ALIAS: ci
+          KEY_PASSWORD: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MaterialFiles-release
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
