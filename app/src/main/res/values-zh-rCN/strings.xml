@@ -653,6 +653,10 @@
     <string name="file_create_archive_delete_source">压缩后删除源文件</string>
     <string name="file_create_archive_separate">为每个文件创建单独压缩包</string>
     <string name="file_create_archive_creating">正在创建压缩包…</string>
+    <string name="file_job_archive_progress_title">正在压缩：</string>
+    <string name="file_job_archive_progress_percent_format">%1$d%%</string>
+    <string name="file_job_archive_progress_background">后台运行</string>
+    <string name="file_job_archive_progress_keep_screen_on">保持屏幕常亮</string>
     <string name="file_item_action_move">移动到</string>
     <string name="file_item_action_move_to">移动到</string>
 </resources>

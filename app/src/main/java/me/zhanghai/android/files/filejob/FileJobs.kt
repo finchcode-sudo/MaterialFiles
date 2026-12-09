@@ -631,6 +631,20 @@ class ArchiveFileJob(
 ) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
+        ArchiveProgressRegistry.create(id)
+        try {
+            runArchive()
+        } finally {
+            ArchiveProgressRegistry.get(id)?.let { it.value = it.value.copy(finished = true) }
+            ArchiveProgressRegistry.remove(id)
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun runArchive() {
+        BackgroundActivityStarter.startActivityIfInForeground(
+            ArchiveProgressDialogActivity.createIntent(id), service
+        )
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, archiveFile)
         val createdVolumes = mutableListOf<Path>()
@@ -764,6 +778,17 @@ private fun FileJob.archive(
 }
 
 private fun FileJob.postArchiveNotification(transferInfo: TransferInfo, currentFile: Path) {
+    ArchiveProgressRegistry.get(id)?.let { flow ->
+        val size = transferInfo.size
+        val percent = if (size > 0L) {
+            (transferInfo.transferredSize * 100 / size).toInt()
+        } else if (transferInfo.fileCount > 0) {
+            transferInfo.transferredFileCount * 100 / transferInfo.fileCount
+        } else {
+            0
+        }
+        flow.value = ArchiveProgress(getFileName(currentFile), percent.coerceIn(0, 100))
+    }
     val volumeLabel = transferInfo.currentVolume.takeIf { it > 0 }?.let { "\u5377 $it" }
     postTransferSizeNotification(
         transferInfo, currentFile, R.string.file_job_archive_notification_title_one_format,

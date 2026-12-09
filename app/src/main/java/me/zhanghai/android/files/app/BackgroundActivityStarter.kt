@@ -46,6 +46,14 @@ object BackgroundActivityStarter {
         }
     }
 
+    /** Starts [intent] only when the app is visible; never posts a notification instead. */
+    fun startActivityIfInForeground(intent: Intent, context: Context) {
+        if (isInForeground) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivitySafe(intent)
+        }
+    }
+
     private val isInForeground: Boolean
         get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(
             Lifecycle.State.STARTED
