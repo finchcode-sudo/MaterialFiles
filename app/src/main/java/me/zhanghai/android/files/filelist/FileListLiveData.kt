@@ -17,6 +17,8 @@ import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.Stateful
 import me.zhanghai.android.files.util.Success
 import me.zhanghai.android.files.util.valueCompat
+import android.os.Handler
+import android.os.Looper
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
@@ -29,14 +31,19 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
     @Volatile
     private var isChangedWhileInactive = false
 
+    private val handler = Handler(Looper.getMainLooper())
+    private val silentReloadRunnable = Runnable { loadValue(showLoading = false) }
+
     init {
         loadValue()
         observer = PathObserver(path) { onChangeObserved() }
     }
 
-    fun loadValue() {
+    fun loadValue(showLoading: Boolean = true) {
         future?.cancel(true)
-        value = Loading(value?.value)
+        if (showLoading) {
+            value = Loading(value?.value)
+        }
         future = (AsyncTask.THREAD_POOL_EXECUTOR as ExecutorService).submit<Unit> {
             val value = try {
                 path.newDirectoryStream().use { directoryStream ->
@@ -63,7 +70,10 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
 
     private fun onChangeObserved() {
         if (hasActiveObservers()) {
-            loadValue()
+            // Changes can arrive in bursts (e.g. while an archive is being written), so coalesce
+            // them and reload silently, without flashing the refresh indicator.
+            handler.removeCallbacks(silentReloadRunnable)
+            handler.postDelayed(silentReloadRunnable, SILENT_RELOAD_DELAY_MILLIS)
         } else {
             isChangedWhileInactive = true
         }
@@ -71,13 +81,18 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
 
     override fun onActive() {
         if (isChangedWhileInactive) {
-            loadValue()
+            loadValue(showLoading = false)
             isChangedWhileInactive = false
         }
     }
 
     override fun close() {
+        handler.removeCallbacks(silentReloadRunnable)
         observer.close()
         future?.cancel(true)
+    }
+
+    companion object {
+        private const val SILENT_RELOAD_DELAY_MILLIS = 500L
     }
 }
