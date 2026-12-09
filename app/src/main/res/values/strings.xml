@@ -70,6 +70,10 @@
     <string name="notification_channel_background_activity_start_description">Take actions while app is in the background</string>
     <string name="notification_channel_file_job_name">File operations</string>
     <string name="notification_channel_file_job_description">Display and control file operations</string>
+    <string name="notification_channel_save_result_name">File save results</string>
+    <string name="notification_channel_save_result_description">Shown after a file has been saved</string>
+    <string name="save_success_title">Saved</string>
+    <string name="save_success_view">View</string>
     <string name="notification_channel_ftp_server_name">FTP server</string>
     <string name="notification_channel_ftp_server_description">Display and control the FTP server</string>
 

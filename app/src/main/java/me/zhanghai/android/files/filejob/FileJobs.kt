@@ -1798,9 +1798,11 @@ private fun FileJob.save(source: Path, target: Path) {
     if (!copied) {
         return
     }
-    showToast(
+    val message =
         getString(R.string.save_as_success_format, getFileName(target), getFileName(targetParent))
-    )
+    if (!postSaveSuccessNotification(service, id, targetParent)) {
+        showToast(message)
+    }
 }
 
 class SetFileGroupJob(

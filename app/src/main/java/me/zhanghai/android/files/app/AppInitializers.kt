@@ -12,6 +12,7 @@ import jcifs.context.SingletonContext
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.coil.initializeCoil
 import me.zhanghai.android.files.filejob.fileJobNotificationTemplate
+import me.zhanghai.android.files.filejob.saveResultNotificationTemplate
 import me.zhanghai.android.files.ftpserver.ftpServerServiceNotificationTemplate
 import me.zhanghai.android.files.hiddenapi.HiddenApi
 import me.zhanghai.android.files.provider.FileSystemProviders
@@ -94,6 +95,7 @@ private fun createNotificationChannels() {
             listOf(
                 backgroundActivityStartNotificationTemplate.channelTemplate,
                 fileJobNotificationTemplate.channelTemplate,
+                saveResultNotificationTemplate.channelTemplate,
                 ftpServerServiceNotificationTemplate.channelTemplate
             ).map { it.create(application) }
         )

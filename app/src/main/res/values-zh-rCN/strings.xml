@@ -66,6 +66,10 @@
     <string name="notification_channel_background_activity_start_description">在应用处于后台期间采取动作</string>
     <string name="notification_channel_file_job_name">文件操作</string>
     <string name="notification_channel_file_job_description">显示和控制文件操作</string>
+    <string name="notification_channel_save_result_name">文件保存结果</string>
+    <string name="notification_channel_save_result_description">文件保存完成后显示</string>
+    <string name="save_success_title">保存成功</string>
+    <string name="save_success_view">查看</string>
     <string name="notification_channel_ftp_server_name">FTP 服务器</string>
     <string name="notification_channel_ftp_server_description">显示和控制 FTP 服务器</string>
 
