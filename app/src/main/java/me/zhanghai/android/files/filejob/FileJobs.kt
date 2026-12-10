@@ -1037,34 +1037,26 @@ class DeleteFileJob(private val paths: List<Path>) : FileJob() {
         transferInfo: TransferInfo,
         actionAllInfo: ActionAllInfo
     ) {
-        Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
-            @Throws(IOException::class)
-            override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
-                delete(file, transferInfo, actionAllInfo)
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            delete(path, transferInfo, actionAllInfo)
+            throwIfInterrupted()
+            return
+        }
+        // List the children fully before deleting any of them: deleting while iterating a
+        // directory stream makes FUSE-backed storage skip entries, which left directories
+        // non-empty (DirectoryNotEmptyException). Re-list afterwards to catch any leftovers.
+        for (pass in 0 until 3) {
+            val children = path.newDirectoryStream().use { it.toList() }
+            if (children.isEmpty()) {
+                break
+            }
+            for (child in children) {
+                deleteRecursively(child, transferInfo, actionAllInfo)
                 throwIfInterrupted()
-                return FileVisitResult.CONTINUE
             }
-
-            @Throws(IOException::class)
-            override fun visitFileFailed(file: Path, exception: IOException): FileVisitResult {
-                // TODO: Prompt retry, skip, skip-all or abort.
-                return super.visitFileFailed(file, exception)
-            }
-
-            @Throws(IOException::class)
-            override fun postVisitDirectory(
-                directory: Path,
-                exception: IOException?
-            ): FileVisitResult {
-                // TODO: Prompt retry, skip, skip-all or abort.
-                if (exception != null) {
-                    throw exception
-                }
-                delete(directory, transferInfo, actionAllInfo)
-                throwIfInterrupted()
-                return FileVisitResult.CONTINUE
-            }
-        })
+        }
+        delete(path, transferInfo, actionAllInfo)
+        throwIfInterrupted()
     }
 }
 
