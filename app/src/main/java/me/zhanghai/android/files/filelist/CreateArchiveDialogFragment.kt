@@ -46,9 +46,12 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     private val compressionOptions = listOf(
         "不压缩", "最快", "快速", "标准", "最大", "极限"
     )
-    private val encryptionOptions = listOf(
-        "无", "AES-256（仅数据）", "AES-256（数据和文件名）"
-    )
+    // ZIP can only encrypt content; 7z can also encrypt the file names (header).
+    private fun encryptionOptionsFor(format: String): List<String> = when (format) {
+        "ZIP" -> listOf("无", "AES-256")
+        "7Z" -> listOf("无", "AES-256（含文件名）")
+        else -> listOf("无")
+    }
     private val splitOptions = linkedMapOf(
         "不分卷" to 0L,
         "10 MB" to 10L * 1024 * 1024,
@@ -110,29 +113,36 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             ArrayAdapter(context, android.R.layout.simple_list_item_1, compressionOptions)
         )
         compressionAuto.setText("快速", false)
-        encryptionAuto.setAdapter(
-            ArrayAdapter(context, android.R.layout.simple_list_item_1, encryptionOptions)
-        )
         encryptionAuto.setText("无", false)
+        refreshEncryptionOptions()
         splitAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, splitOptions.keys.toList())
         )
         splitAuto.setText("不分卷", false)
-        encryptionAuto.setOnItemClickListener { _, _, position, _ ->
-            val hasEncryption = position != 0
-            passwordLayout.visibility =
-                if (hasEncryption) android.view.View.VISIBLE else android.view.View.GONE
-            passwordLayout.isEnabled = hasEncryption
-            if (!hasEncryption) {
-                passwordEdit.text?.clear()
-            }
-            if (position == 2) {
-                // Encrypting file names is 7z only.
-                formatAuto.setText("7Z", false)
-            }
+        encryptionAuto.setOnItemClickListener { _, _, _, _ -> updatePasswordVisibility() }
+        formatAuto.setOnItemClickListener { _, _, _, _ -> refreshEncryptionOptions() }
+    }
+
+    // Offer only the encryption options the selected format supports, keeping an "encrypted"
+    // choice (and the typed password) when switching between formats that both support it.
+    private fun refreshEncryptionOptions() {
+        val options = encryptionOptionsFor(formatAuto.text.toString().ifBlank { "ZIP" })
+        val wasEncrypted = encryptionAuto.text.toString() != "无"
+        encryptionAuto.setAdapter(
+            ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, options)
+        )
+        encryptionAuto.setText(if (wasEncrypted && options.size > 1) options[1] else "无", false)
+        updatePasswordVisibility()
+    }
+
+    private fun updatePasswordVisibility() {
+        val hasEncryption = encryptionAuto.text.toString() != "无"
+        passwordLayout.visibility =
+            if (hasEncryption) android.view.View.VISIBLE else android.view.View.GONE
+        passwordLayout.isEnabled = hasEncryption
+        if (!hasEncryption) {
+            passwordEdit.text?.clear()
         }
-        // Match initial "无" selection above.
-        passwordLayout.visibility = android.view.View.GONE
     }
 
     private fun initDefaultName() {
@@ -189,19 +199,9 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         }
         val format = formatOptions[formatLabel] ?: Archive.FORMAT_ZIP
         val filter = filterForFormat[formatLabel] ?: Archive.FILTER_NONE
-        val encryptionIndex = encryptionOptions.indexOf(encryptionAuto.text.toString())
-        val encryptFileNames = encryptionIndex == 2
-        val password = if (encryptionIndex > 0) {
-            if (encryptFileNames) {
-                if (formatLabel != "7Z") {
-                    passwordLayout.error =
-                        getString(R.string.file_create_archive_header_encryption_7z_only)
-                    return
-                }
-            } else if (formatLabel != "ZIP") {
-                passwordLayout.error = getString(R.string.file_create_archive_encryption_zip_only)
-                return
-            }
+        val encryptionLabel = encryptionAuto.text.toString()
+        val encryptFileNames = encryptionLabel == "AES-256（含文件名）" && formatLabel == "7Z"
+        val password = if (encryptionLabel != "无") {
             val enteredPassword = passwordEdit.text?.toString().orEmpty()
             if (enteredPassword.isEmpty()) {
                 passwordLayout.error = getString(R.string.file_create_archive_password_required)
