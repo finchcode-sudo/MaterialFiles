@@ -149,11 +149,13 @@ class FileJobService : Service() {
             password: String?,
             splitSize: Long,
             compressionLevel: Int,
+            encryptFileNames: Boolean,
             context: Context
         ) {
             startJob(
                 ArchiveFileJob(
-                    sources, archiveFile, format, filter, password, splitSize, compressionLevel
+                    sources, archiveFile, format, filter, password, splitSize, compressionLevel,
+                    encryptFileNames
                 ),
                 context
             )

@@ -185,8 +185,21 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         }
         val format = formatOptions[formatLabel] ?: Archive.FORMAT_ZIP
         val filter = filterForFormat[formatLabel] ?: Archive.FILTER_NONE
-        val password = if (encryptionAuto.text.toString() != "无") {
-            if (formatLabel != "ZIP") {
+        val encryptionIndex = encryptionOptions.indexOf(encryptionAuto.text.toString())
+        val encryptFileNames = encryptionIndex == 2
+        val password = if (encryptionIndex > 0) {
+            if (encryptFileNames) {
+                if (formatLabel != "7Z") {
+                    passwordLayout.error =
+                        getString(R.string.file_create_archive_header_encryption_7z_only)
+                    return
+                }
+                if (splitSize > 0L) {
+                    passwordLayout.error =
+                        getString(R.string.file_create_archive_header_encryption_no_split)
+                    return
+                }
+            } else if (formatLabel != "ZIP") {
                 passwordLayout.error = getString(R.string.file_create_archive_encryption_zip_only)
                 return
             }
@@ -201,7 +214,10 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         }
         val compressionLevel =
             compressionOptions.indexOf(compressionAuto.text.toString()).takeIf { it >= 0 } ?: 2
-        listener.archive(args.files, name, format, filter, password, splitSize, compressionLevel)
+        listener.archive(
+            args.files, name, format, filter, password, splitSize, compressionLevel,
+            encryptFileNames
+        )
         dismiss()
     }
 
@@ -235,7 +251,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             filter: Int,
             password: String?,
             splitSize: Long,
-            compressionLevel: Int
+            compressionLevel: Int,
+            encryptFileNames: Boolean
         )
     }
 }

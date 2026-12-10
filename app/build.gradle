@@ -169,6 +169,8 @@ dependencies {
     // Encrypted 7z support (libarchive cannot read it).
     implementation 'org.apache.commons:commons-compress:1.21'
     implementation 'org.tukaani:xz:1.9'
+    // Encrypted-file-name 7z creation.
+    implementation 'com.sorrowblue.sevenzipjbinding:7-Zip-JBinding-4Android:16.02-2.03.1'
     // LicensesDialog 2.2.0 pulls in androidx.webkit and uses setForceDark() instead of correctly
     // setting colors.
     //noinspection NewerVersionAvailable

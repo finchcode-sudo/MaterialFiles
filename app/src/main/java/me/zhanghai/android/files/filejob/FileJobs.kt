@@ -50,6 +50,7 @@ import me.zhanghai.android.files.filelist.OpenFileAsDialogFragment
 import me.zhanghai.android.files.provider.archive.archiveFile
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveWriter
+import me.zhanghai.android.files.provider.archive.archiver.EncryptedSevenZipWriter
 import me.zhanghai.android.files.provider.archive.archiver.VolumeChannelProvider
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
@@ -633,7 +634,9 @@ class ArchiveFileJob(
     private val splitSize: Long = 0L,
     // Index into CreateArchiveDialogFragment.compressionOptions (0 = No Compression ...
     // 5 = Ultra); see WriteArchive.applyCompressionLevel().
-    private val compressionLevel: Int = 2
+    private val compressionLevel: Int = 2,
+    // 7z only: also encrypt file names (header), written through 7-Zip-JBinding.
+    private val encryptFileNames: Boolean = false
 ) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
@@ -653,6 +656,10 @@ class ArchiveFileJob(
         )
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, archiveFile)
+        if (encryptFileNames) {
+            runEncryptedSevenZip(transferInfo)
+            return
+        }
         val createdVolumes = mutableListOf<Path>()
         val provider = VolumeChannelProvider { index ->
             val volumeFile = volumeFile(index)
@@ -688,6 +695,80 @@ class ArchiveFileJob(
                     } catch (e: UnsupportedOperationException) {
                         e.printStackTrace()
                     }
+                }
+            }
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun runEncryptedSevenZip(transferInfo: TransferInfo) {
+        val items = mutableListOf<EncryptedSevenZipWriter.Item>()
+        for (source in sources) {
+            val target = getTargetFileName(source)
+            Files.walkFileTree(source, object : SimpleFileVisitor<Path>() {
+                @Throws(IOException::class)
+                override fun preVisitDirectory(
+                    directory: Path,
+                    attributes: BasicFileAttributes
+                ): FileVisitResult {
+                    val name = target.resolveForeign(source.relativize(directory)).toString()
+                    items += EncryptedSevenZipWriter.Item(directory, name, true, 0L)
+                    throwIfInterrupted()
+                    return FileVisitResult.CONTINUE
+                }
+
+                @Throws(IOException::class)
+                override fun visitFile(
+                    file: Path,
+                    attributes: BasicFileAttributes
+                ): FileVisitResult {
+                    if (!attributes.isSymbolicLink) {
+                        val name = target.resolveForeign(source.relativize(file)).toString()
+                        items += EncryptedSevenZipWriter.Item(file, name, false, attributes.size())
+                    }
+                    throwIfInterrupted()
+                    return FileVisitResult.CONTINUE
+                }
+            })
+        }
+        val channel = archiveFile.newByteChannel(
+            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
+        )
+        var successful = false
+        try {
+            var lastPostMillis = 0L
+            EncryptedSevenZipWriter.write(
+                channel, items, password!!, compressionLevel,
+                onFileStarted = { postArchiveNotification(transferInfo, it.file) },
+                onFileFinished = {
+                    transferInfo.incrementTransferredFileCount()
+                    if (it.isDirectory) {
+                        transferInfo.addToTransferredSize(0L)
+                    }
+                    postArchiveNotification(transferInfo, it.file)
+                },
+                onBytes = {
+                    transferInfo.addToTransferredSize(it.toLong())
+                    val now = System.currentTimeMillis()
+                    if (now - lastPostMillis >= PROGRESS_INTERVAL_MILLIS) {
+                        lastPostMillis = now
+                        postArchiveNotification(transferInfo, archiveFile)
+                    }
+                }
+            )
+            successful = true
+        } finally {
+            try {
+                channel.close()
+            } catch (e: IOException) {
+                e.printStackTrace()
+            }
+            if (!successful) {
+                // Only deleting the file this job just created.
+                try {
+                    archiveFile.deleteIfExists()
+                } catch (e: IOException) {
+                    e.printStackTrace()
                 }
             }
         }

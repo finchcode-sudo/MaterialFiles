@@ -666,4 +666,6 @@
     <string name="file_list_action_new">新建</string>
     <string name="file_create_archive_password_required">请输入密码，或将加密设为“无”</string>
     <string name="file_create_archive_encryption_zip_only">仅 ZIP 格式支持加密</string>
+    <string name="file_create_archive_header_encryption_7z_only">加密文件名仅支持 7Z 格式</string>
+    <string name="file_create_archive_header_encryption_no_split">加密文件名暂不支持分卷</string>
 </resources>

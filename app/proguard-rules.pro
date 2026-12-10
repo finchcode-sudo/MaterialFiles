@@ -63,3 +63,7 @@
 -dontwarn com.github.luben.**
 -dontwarn org.brotli.**
 -dontwarn org.objectweb.asm.**
+
+# 7-Zip-JBinding (JNI)
+-keep class net.sf.sevenzipjbinding.** { *; }
+-dontwarn net.sf.sevenzipjbinding.**
