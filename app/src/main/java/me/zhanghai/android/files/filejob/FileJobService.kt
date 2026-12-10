@@ -8,6 +8,8 @@ package me.zhanghai.android.files.filejob
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
 import android.os.IBinder
 import androidx.annotation.MainThread
 import java8.nio.file.Path
@@ -103,12 +105,39 @@ class FileJobService : Service() {
 
         @MainThread
         private fun startJob(job: FileJob, context: Context) {
+            requestIgnoreBatteryOptimizationsOnce(context)
             val instance = instance
             if (instance != null) {
                 instance.startJob(job)
             } else {
                 pendingJobs.add(job)
                 context.startService(Intent(context, FileJobService::class.java))
+            }
+        }
+
+        // Some OEM ROMs freeze or kill background jobs unless the app is exempt from battery
+        // optimization, so ask once when the first file job starts.
+        @MainThread
+        private fun requestIgnoreBatteryOptimizationsOnce(context: Context) {
+            try {
+                val packageName = context.packageName
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                if (powerManager.isIgnoringBatteryOptimizations(packageName)) {
+                    return
+                }
+                val preferences = context.getSharedPreferences("file_job", Context.MODE_PRIVATE)
+                if (preferences.getBoolean("battery_optimization_requested", false)) {
+                    return
+                }
+                preferences.edit().putBoolean("battery_optimization_requested", true).apply()
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
 
