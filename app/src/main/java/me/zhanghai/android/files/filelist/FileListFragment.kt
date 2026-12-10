@@ -83,6 +83,7 @@ import me.zhanghai.android.files.navigation.NavigationFragment
 import me.zhanghai.android.files.navigation.NavigationRootMapLiveData
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
+import me.zhanghai.android.files.provider.common.UserActionRequiredException
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.terminal.Terminal
@@ -613,6 +614,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         updateViewSortMenuItems()
     }
 
+    private var handledUserActionException: Throwable? = null
+
     private fun onFileListChanged(stateful: Stateful<List<FileItem>>) {
         val files = stateful.value
         val isSearching = viewModel.searchState.isSearching
@@ -628,6 +631,18 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val throwable = (stateful as? Failure)?.throwable
         if (throwable != null) {
             throwable.printStackTrace()
+            if (throwable is UserActionRequiredException && throwable !== handledUserActionException) {
+                handledUserActionException = throwable
+                val userAction = throwable.getUserAction(
+                    kotlin.coroutines.Continuation(kotlin.coroutines.EmptyCoroutineContext) {
+                        if (it.getOrNull() == true) {
+                            view?.post { refresh() }
+                        }
+                    },
+                    requireContext()
+                )
+                startActivity(userAction.intent)
+            }
             val error = throwable.toString()
             if (hasFiles) {
                 showToast(error)
