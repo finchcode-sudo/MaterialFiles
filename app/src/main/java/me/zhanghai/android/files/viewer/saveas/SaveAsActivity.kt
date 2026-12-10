@@ -106,8 +106,11 @@ class SaveAsActivity : AppActivity() {
                     ShapeAppearanceModel.builder()
                         .setAllCornerSizes(RelativeCornerSize(0.5f))
                         .build()
-                ).apply { fillColor = android.content.res.ColorStateList.valueOf(surface) }
+                )
             }
+            // The Snackbar theme tints its background, so the tint has to be set too, or it
+            // would override the fill color.
+            .setBackgroundTint(surface)
             .show()
     }
 
