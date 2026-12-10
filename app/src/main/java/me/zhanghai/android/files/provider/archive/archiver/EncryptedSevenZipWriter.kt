@@ -35,7 +35,9 @@ object EncryptedSevenZipWriter {
     fun write(
         channel: SeekableByteChannel,
         items: List<Item>,
-        password: String,
+        // Null for no encryption at all.
+        password: String?,
+        solid: Boolean,
         compressionLevel: Int,
         onFileStarted: (Item) -> Unit,
         onFileFinished: (Item) -> Unit,
@@ -43,7 +45,7 @@ object EncryptedSevenZipWriter {
     ) {
         var interrupted = false
         var currentStream: ItemInStream? = null
-        val callback = object : IOutCreateCallback<IOutItem7z>, ICryptoGetTextPassword {
+        val baseCallback = object : IOutCreateCallback<IOutItem7z> {
             override fun setOperationResult(operationResultOk: Boolean) {}
 
             override fun setTotal(total: Long) {}
@@ -88,15 +90,24 @@ object EncryptedSevenZipWriter {
                 currentStream = stream
                 return stream
             }
-
-            override fun cryptoGetTextPassword(): String = password
+        }
+        // 7-Zip-JBinding encrypts exactly when the callback can supply a password.
+        val callback: IOutCreateCallback<IOutItem7z> = if (password != null) {
+            object : IOutCreateCallback<IOutItem7z> by baseCallback, ICryptoGetTextPassword {
+                override fun cryptoGetTextPassword(): String = password
+            }
+        } else {
+            baseCallback
         }
         val outStream = ChannelOutStream(channel)
         var outArchive: net.sf.sevenzipjbinding.IOutCreateArchive7z? = null
         try {
             outArchive = SevenZip.openOutArchive7z()
             outArchive.setLevel(levelMap[compressionLevel.coerceIn(0, levelMap.size - 1)])
-            outArchive.setHeaderEncryption(true)
+            outArchive.setSolid(solid)
+            if (password != null) {
+                outArchive.setHeaderEncryption(true)
+            }
             outArchive.createArchive(outStream, items.size, callback)
         } catch (e: SevenZipException) {
             if (interrupted || Thread.currentThread().isInterrupted) {

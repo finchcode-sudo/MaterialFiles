@@ -70,6 +70,31 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     private lateinit var passwordEdit: android.widget.EditText
     private lateinit var splitAuto: MaterialAutoCompleteTextView
 
+    // 7z solid mode, toggled from the overflow menu in the dialog title. libarchive always writes
+    // solid 7z, so turning it off makes the job use 7-Zip-JBinding.
+    private var solid = false
+
+    private fun createTitleView(context: android.content.Context): android.view.View {
+        solid = context.getSharedPreferences(PREFERENCES_NAME, 0).getBoolean(KEY_SOLID, false)
+        val titleView = context.layoutInflater.inflate(
+            R.layout.dialog_create_archive_title, null, false
+        )
+        titleView.findViewById<android.view.View>(R.id.moreButton).setOnClickListener { anchor ->
+            val menu = android.widget.PopupMenu(context, anchor)
+            menu.menu.add(R.string.file_create_archive_solid).apply {
+                isCheckable = true
+                isChecked = solid
+            }
+            menu.setOnMenuItemClickListener { item ->
+                solid = !solid
+                item.isChecked = solid
+                true
+            }
+            menu.show()
+        }
+        return titleView
+    }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         val root = context.layoutInflater.inflate(R.layout.dialog_create_archive, null, false)
@@ -84,7 +109,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         splitAuto = root.findViewById(R.id.splitAutoComplete)
 
         val dialog = MaterialAlertDialogBuilder(context, R.style.MaterialDialog)
-            .setTitle(R.string.file_create_archive_title)
+            .setCustomTitle(createTitleView(context))
             .setView(root)
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
@@ -235,10 +260,11 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             .putString(KEY_COMPRESSION, compressionAuto.text.toString())
             .putString(KEY_SPLIT, splitAuto.text.toString())
             .putBoolean(KEY_ENCRYPTED, encryptionLabel != "无")
+            .putBoolean(KEY_SOLID, solid)
             .apply()
         listener.archive(
             args.files, name, format, filter, password, splitSize, compressionLevel,
-            encryptFileNames
+            encryptFileNames, solid
         )
         dismiss()
     }
@@ -250,6 +276,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         private const val KEY_COMPRESSION = "compression"
         private const val KEY_SPLIT = "split"
         private const val KEY_ENCRYPTED = "encrypted"
+        private const val KEY_SOLID = "solid"
 
         private val archiveExtensions =
             listOf(".tar.gz", ".tar.xz", ".tar.zst", ".zip", ".7z", ".tar")
@@ -279,7 +306,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             password: String?,
             splitSize: Long,
             compressionLevel: Int,
-            encryptFileNames: Boolean
+            encryptFileNames: Boolean,
+            sevenZipSolid: Boolean
         )
     }
 }

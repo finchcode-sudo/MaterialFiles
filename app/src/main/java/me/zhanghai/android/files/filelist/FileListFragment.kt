@@ -1043,12 +1043,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         password: String?,
         splitSize: Long,
         compressionLevel: Int,
-        encryptFileNames: Boolean
+        encryptFileNames: Boolean,
+        sevenZipSolid: Boolean
     ) {
         val archiveFile = viewModel.currentPath.resolve(name)
         FileJobService.archive(
             makePathListForJob(files), archiveFile, format, filter, password, splitSize,
-            compressionLevel, encryptFileNames, requireContext()
+            compressionLevel, encryptFileNames, sevenZipSolid, requireContext()
         )
         viewModel.selectFiles(files, false)
     }

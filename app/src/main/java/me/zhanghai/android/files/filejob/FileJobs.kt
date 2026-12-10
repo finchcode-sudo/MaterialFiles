@@ -638,7 +638,9 @@ class ArchiveFileJob(
     // 5 = Ultra); see WriteArchive.applyCompressionLevel().
     private val compressionLevel: Int = 2,
     // 7z only: also encrypt file names (header), written through 7-Zip-JBinding.
-    private val encryptFileNames: Boolean = false
+    private val encryptFileNames: Boolean = false,
+    // 7z only; libarchive always writes solid archives, so non-solid goes through 7-Zip-JBinding.
+    private val sevenZipSolid: Boolean = true
 ) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
@@ -658,7 +660,8 @@ class ArchiveFileJob(
         )
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, archiveFile)
-        if (encryptFileNames) {
+        if (encryptFileNames ||
+            (format == me.zhanghai.android.libarchive.Archive.FORMAT_7ZIP && !sevenZipSolid)) {
             runEncryptedSevenZip(transferInfo)
             return
         }
@@ -757,7 +760,8 @@ class ArchiveFileJob(
             var lastPostMillis = 0L
             try {
                 EncryptedSevenZipWriter.write(
-                    channel, items, password!!, compressionLevel,
+                    channel, items, if (encryptFileNames) password else null, sevenZipSolid,
+                    compressionLevel,
                     onFileStarted = { postArchiveNotification(transferInfo, it.file) },
                     onFileFinished = {
                         transferInfo.incrementTransferredFileCount()
