@@ -29,6 +29,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
+import java8.nio.file.attribute.FileTime
+import me.zhanghai.android.libarchive.ArchiveException
+import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
 
 object ArchiveReader {
     @Throws(IOException::class)
@@ -92,7 +96,21 @@ object ArchiveReader {
     }
 
     @Throws(IOException::class)
-    private fun readEntries(file: Path, passwords: List<String>): List<ReadArchive.Entry> {
+    private fun readEntries(file: Path, passwords: List<String>): List<ReadArchive.Entry> =
+        try {
+            readEntriesWithLibarchive(file, passwords)
+        } catch (e: ArchiveException) {
+            if (!e.isEncryptedSevenZip()) {
+                throw e
+            }
+            readEntriesWithSevenZip(file, passwords)
+        }
+
+    @Throws(IOException::class)
+    private fun readEntriesWithLibarchive(
+        file: Path,
+        passwords: List<String>
+    ): List<ReadArchive.Entry> {
         val charset = archiveFileNameCharset
         val (archive, closeable) = openArchive(file, passwords)
         return closeable.use {
@@ -105,7 +123,27 @@ object ArchiveReader {
     }
 
     @Throws(IOException::class)
-    fun newInputStream(file: Path, passwords: List<String>, entry: ReadArchive.Entry): InputStream? {
+    fun newInputStream(file: Path, passwords: List<String>, entry: ReadArchive.Entry): InputStream? =
+        try {
+            newInputStreamWithLibarchive(file, passwords, entry)?.let {
+                SevenZipFallbackInputStream(it) {
+                    newInputStreamWithSevenZip(file, passwords, entry)
+                        ?: throw FileNotFoundException(entry.name)
+                }
+            }
+        } catch (e: ArchiveException) {
+            if (!e.isEncryptedSevenZip()) {
+                throw e
+            }
+            newInputStreamWithSevenZip(file, passwords, entry)
+        }
+
+    @Throws(IOException::class)
+    private fun newInputStreamWithLibarchive(
+        file: Path,
+        passwords: List<String>,
+        entry: ReadArchive.Entry
+    ): InputStream? {
         val charset = archiveFileNameCharset
         val (archive, closeable) = openArchive(file, passwords)
         var successful = false
@@ -169,6 +207,162 @@ object ArchiveReader {
             if (!successful) {
                 inputStream.close()
             }
+        }
+    }
+
+    // libarchive cannot read 7z with AES encryption (header or content); commons-compress can.
+    private fun ArchiveException.isEncryptedSevenZip(): Boolean =
+        message?.contains("encrypted, but currently not supported", ignoreCase = true) == true
+
+    @Throws(IOException::class)
+    private fun openSevenZip(file: Path, passwords: List<String>): SevenZFile {
+        if (passwords.isEmpty()) {
+            // Mapped to ArchivePasswordRequiredException, which shows the password dialog.
+            throw ArchiveException(ARCHIVE_ERRNO_MISC, "Passphrase required for this entry")
+        }
+        val volumes = findVolumes(file)
+        val name = file.fileName?.toString() ?: "archive.7z"
+        for (password in passwords.asReversed()) {
+            val channel = CacheSizeSeekableByteChannel(openVolumeAwareChannel(file, volumes))
+            var successful = false
+            try {
+                val sevenZFile = SevenZFile(JavaChannelAdapter(channel), name, password.toCharArray())
+                successful = true
+                return sevenZFile
+            } catch (e: Exception) {
+                // Wrong password or unreadable archive; try the next password.
+            } finally {
+                if (!successful) {
+                    try {
+                        channel.close()
+                    } catch (ignored: IOException) {
+                    }
+                }
+            }
+        }
+        throw ArchiveException(ARCHIVE_ERRNO_MISC, "Incorrect passphrase")
+    }
+
+    @Throws(IOException::class)
+    private fun readEntriesWithSevenZip(
+        file: Path,
+        passwords: List<String>
+    ): List<ReadArchive.Entry> =
+        openSevenZip(file, passwords).use { sevenZFile ->
+            buildList {
+                while (true) {
+                    val entry = sevenZFile.nextEntry ?: break
+                    if (entry.isAntiItem) {
+                        continue
+                    }
+                    this += entry.toReadArchiveEntry()
+                }
+            }
+        }
+
+    @Throws(IOException::class)
+    private fun newInputStreamWithSevenZip(
+        file: Path,
+        passwords: List<String>,
+        entry: ReadArchive.Entry
+    ): InputStream? {
+        val sevenZFile = openSevenZip(file, passwords)
+        var successful = false
+        try {
+            while (true) {
+                val current = sevenZFile.nextEntry ?: break
+                if (current.isAntiItem || current.name.trimEnd('/') != entry.name) {
+                    continue
+                }
+                val inputStream = CloseableInputStream(sevenZFile.getInputStream(current), sevenZFile)
+                successful = true
+                return inputStream
+            }
+            return null
+        } finally {
+            if (!successful) {
+                sevenZFile.close()
+            }
+        }
+    }
+
+    private fun SevenZArchiveEntry.toReadArchiveEntry(): ReadArchive.Entry {
+        val isDirectory = isDirectory
+        val lastModifiedTime =
+            if (hasLastModifiedDate) FileTime.fromMillis(lastModifiedDate.time) else null
+        return ReadArchive.Entry(
+            name.trimEnd('/'), false, lastModifiedTime, null, null,
+            if (isDirectory) PosixFileType.DIRECTORY else PosixFileType.REGULAR_FILE,
+            if (isDirectory) 0 else size, null, null,
+            if (isDirectory) PosixFileMode.DIRECTORY_DEFAULT else PosixFileMode.FILE_DEFAULT,
+            null
+        )
+    }
+
+    private const val ARCHIVE_ERRNO_MISC = -1
+
+    // Commons Compress wants a java.nio channel, ours is the java8 backport type.
+    private class JavaChannelAdapter(
+        private val channel: SeekableByteChannel
+    ) : java.nio.channels.SeekableByteChannel {
+        override fun read(dst: ByteBuffer): Int = channel.read(dst)
+
+        override fun write(src: ByteBuffer): Int = channel.write(src)
+
+        override fun position(): Long = channel.position()
+
+        override fun position(newPosition: Long): java.nio.channels.SeekableByteChannel =
+            apply { channel.position(newPosition) }
+
+        override fun size(): Long = channel.size()
+
+        override fun truncate(size: Long): java.nio.channels.SeekableByteChannel =
+            apply { channel.truncate(size) }
+
+        override fun isOpen(): Boolean = channel.isOpen
+
+        override fun close() {
+            channel.close()
+        }
+    }
+
+    /**
+     * Switches to [fallback] if libarchive reports that the content is encrypted 7z, which it
+     * only does on the first read.
+     */
+    private class SevenZipFallbackInputStream(
+        primary: InputStream,
+        private val fallback: () -> InputStream
+    ) : InputStream() {
+        private var current = primary
+        private var switched = false
+        private var started = false
+
+        private fun <T> call(block: (InputStream) -> T): T =
+            try {
+                block(current).also { started = true }
+            } catch (e: ArchiveException) {
+                if (switched || started || !e.isEncryptedSevenZip()) {
+                    throw e
+                }
+                try {
+                    current.close()
+                } catch (ignored: Exception) {
+                }
+                current = fallback()
+                switched = true
+                block(current).also { started = true }
+            }
+
+        @Throws(IOException::class)
+        override fun read(): Int = call { it.read() }
+
+        @Throws(IOException::class)
+        override fun read(b: ByteArray, off: Int, len: Int): Int = call { it.read(b, off, len) }
+
+        @Throws(IOException::class)
+        override fun close() {
+            current.close()
         }
     }
 

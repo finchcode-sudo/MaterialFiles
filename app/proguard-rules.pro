@@ -55,3 +55,11 @@
 
 # SMBJ-RPC
 -dontwarn java.rmi.UnmarshalException
+
+# Encrypted 7z support
+-keep class org.apache.commons.compress.archivers.sevenz.** { *; }
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.tukaani.xz.**
+-dontwarn com.github.luben.**
+-dontwarn org.brotli.**
+-dontwarn org.objectweb.asm.**
