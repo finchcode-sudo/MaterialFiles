@@ -663,4 +663,7 @@
     <string name="file_job_archive_progress_keep_screen_on">保持屏幕常亮</string>
     <string name="file_item_action_move">移动到</string>
     <string name="file_item_action_move_to">移动到</string>
+    <string name="file_list_action_new">新建</string>
+    <string name="file_create_archive_password_required">请输入密码，或将加密设为“无”</string>
+    <string name="file_create_archive_encryption_zip_only">仅 ZIP 格式支持加密</string>
 </resources>

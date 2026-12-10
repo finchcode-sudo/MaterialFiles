@@ -44,13 +44,13 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         "TAR.ZSTD" to Archive.FILTER_ZSTD
     )
     private val compressionOptions = listOf(
-        "No Compression", "Fastest", "Fast", "Normal", "Maximum", "Ultra"
+        "不压缩", "最快", "快速", "标准", "最大", "极限"
     )
     private val encryptionOptions = listOf(
-        "None", "AES-256 (data only)", "AES-256 (data and file names)"
+        "无", "AES-256（仅数据）", "AES-256（数据和文件名）"
     )
     private val splitOptions = linkedMapOf(
-        "None" to 0L,
+        "不分卷" to 0L,
         "10 MB" to 10L * 1024 * 1024,
         "50 MB" to 50L * 1024 * 1024,
         "100 MB" to 100L * 1024 * 1024,
@@ -109,15 +109,15 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         compressionAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, compressionOptions)
         )
-        compressionAuto.setText("Fast", false)
+        compressionAuto.setText("快速", false)
         encryptionAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, encryptionOptions)
         )
-        encryptionAuto.setText("None", false)
+        encryptionAuto.setText("无", false)
         splitAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, splitOptions.keys.toList())
         )
-        splitAuto.setText("None", false)
+        splitAuto.setText("不分卷", false)
         encryptionAuto.setOnItemClickListener { _, _, position, _ ->
             val hasEncryption = position != 0
             passwordLayout.visibility =
@@ -127,7 +127,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
                 passwordEdit.text?.clear()
             }
         }
-        // Match initial "None" selection above.
+        // Match initial "无" selection above.
         passwordLayout.visibility = android.view.View.GONE
     }
 
@@ -185,7 +185,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         }
         val format = formatOptions[formatLabel] ?: Archive.FORMAT_ZIP
         val filter = filterForFormat[formatLabel] ?: Archive.FILTER_NONE
-        val password = if (encryptionAuto.text.toString() != "None") {
+        val password = if (encryptionAuto.text.toString() != "无") {
             if (formatLabel != "ZIP") {
                 passwordLayout.error = getString(R.string.file_create_archive_encryption_zip_only)
                 return
