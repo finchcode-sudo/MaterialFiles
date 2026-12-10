@@ -830,5 +830,4 @@
     <string name="file_item_action_move">Move to</string>
     <string name="file_item_action_move_to">Move to</string>
     <string name="file_create_archive_header_encryption_7z_only">Encrypting file names is only supported for 7Z</string>
-    <string name="file_create_archive_header_encryption_no_split">Encrypting file names does not support split volumes</string>
 </resources>

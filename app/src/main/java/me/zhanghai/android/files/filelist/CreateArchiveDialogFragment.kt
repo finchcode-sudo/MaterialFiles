@@ -126,6 +126,10 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             if (!hasEncryption) {
                 passwordEdit.text?.clear()
             }
+            if (position == 2) {
+                // Encrypting file names is 7z only.
+                formatAuto.setText("7Z", false)
+            }
         }
         // Match initial "无" selection above.
         passwordLayout.visibility = android.view.View.GONE
@@ -192,11 +196,6 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
                 if (formatLabel != "7Z") {
                     passwordLayout.error =
                         getString(R.string.file_create_archive_header_encryption_7z_only)
-                    return
-                }
-                if (splitSize > 0L) {
-                    passwordLayout.error =
-                        getString(R.string.file_create_archive_header_encryption_no_split)
                     return
                 }
             } else if (formatLabel != "ZIP") {

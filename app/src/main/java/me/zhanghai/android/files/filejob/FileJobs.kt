@@ -17,7 +17,9 @@ import androidx.annotation.StringRes
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.io.InterruptedIOException
+import java8.nio.channels.SeekableByteChannel
 import java8.nio.file.CopyOption
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.FileAlreadyExistsException
@@ -731,45 +733,109 @@ class ArchiveFileJob(
                 }
             })
         }
-        val channel = archiveFile.newByteChannel(
-            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
-        )
+        // With split volumes, write the whole 7z to a temporary file first (7z needs to seek back
+        // to fill in its header) and cut it into volumes afterwards.
+        val singleFile = if (splitSize > 0L) {
+            val tempName = archiveFile.fileName.toString() + ".partial"
+            val parent = archiveFile.parent
+            if (parent != null) {
+                parent.resolveForeign(archiveFile.fileSystem.getPath(tempName))
+            } else {
+                archiveFile.fileSystem.getPath(tempName)
+            }
+        } else {
+            archiveFile
+        }
+        // Only files this job created are ever deleted.
+        val createdFiles = mutableListOf<Path>()
         var successful = false
         try {
-            var lastPostMillis = 0L
-            EncryptedSevenZipWriter.write(
-                channel, items, password!!, compressionLevel,
-                onFileStarted = { postArchiveNotification(transferInfo, it.file) },
-                onFileFinished = {
-                    transferInfo.incrementTransferredFileCount()
-                    if (it.isDirectory) {
-                        transferInfo.addToTransferredSize(0L)
-                    }
-                    postArchiveNotification(transferInfo, it.file)
-                },
-                onBytes = {
-                    transferInfo.addToTransferredSize(it.toLong())
-                    val now = System.currentTimeMillis()
-                    if (now - lastPostMillis >= PROGRESS_INTERVAL_MILLIS) {
-                        lastPostMillis = now
-                        postArchiveNotification(transferInfo, archiveFile)
-                    }
-                }
+            val channel = singleFile.newByteChannel(
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
             )
+            createdFiles.add(singleFile)
+            var lastPostMillis = 0L
+            try {
+                EncryptedSevenZipWriter.write(
+                    channel, items, password!!, compressionLevel,
+                    onFileStarted = { postArchiveNotification(transferInfo, it.file) },
+                    onFileFinished = {
+                        transferInfo.incrementTransferredFileCount()
+                        postArchiveNotification(transferInfo, it.file)
+                    },
+                    onBytes = {
+                        transferInfo.addToTransferredSize(it.toLong())
+                        val now = System.currentTimeMillis()
+                        if (now - lastPostMillis >= PROGRESS_INTERVAL_MILLIS) {
+                            lastPostMillis = now
+                            postArchiveNotification(transferInfo, archiveFile)
+                        }
+                    }
+                )
+            } finally {
+                channel.close()
+            }
+            if (splitSize > 0L) {
+                splitIntoVolumes(singleFile, createdFiles, transferInfo)
+                singleFile.deleteIfExists()
+                createdFiles.remove(singleFile)
+            }
             successful = true
         } finally {
-            try {
-                channel.close()
-            } catch (e: IOException) {
-                e.printStackTrace()
-            }
             if (!successful) {
-                // Only deleting the file this job just created.
-                try {
-                    archiveFile.deleteIfExists()
-                } catch (e: IOException) {
-                    e.printStackTrace()
+                for (file in createdFiles) {
+                    try {
+                        file.deleteIfExists()
+                    } catch (e: IOException) {
+                        e.printStackTrace()
+                    }
                 }
+            }
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun splitIntoVolumes(
+        source: Path,
+        createdFiles: MutableList<Path>,
+        transferInfo: TransferInfo
+    ) {
+        source.newByteChannel(StandardOpenOption.READ).use { input ->
+            val buffer = ByteBuffer.allocate(256 * 1024)
+            var output: SeekableByteChannel? = null
+            var remainingInVolume = 0L
+            var index = 0
+            try {
+                // Checking the position first avoids creating an empty trailing volume.
+                while (input.position() < input.size()) {
+                    if (output == null || remainingInVolume == 0L) {
+                        output?.close()
+                        val volumeFile = volumeFile(index)
+                        output = volumeFile.newByteChannel(
+                            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
+                        )
+                        createdFiles.add(volumeFile)
+                        index++
+                        transferInfo.currentVolume = index
+                        remainingInVolume = splitSize
+                    }
+                    buffer.clear()
+                    if (buffer.capacity() > remainingInVolume) {
+                        buffer.limit(remainingInVolume.toInt())
+                    }
+                    val read = input.read(buffer)
+                    if (read < 0) {
+                        break
+                    }
+                    buffer.flip()
+                    while (buffer.hasRemaining()) {
+                        output.write(buffer)
+                    }
+                    remainingInVolume -= read
+                    throwIfInterrupted()
+                }
+            } finally {
+                output?.close()
             }
         }
     }
