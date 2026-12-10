@@ -108,19 +108,35 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         formatAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, formatOptions.keys.toList())
         )
-        formatAuto.setText("ZIP", false)
+        val preferences = requireContext().getSharedPreferences(PREFERENCES_NAME, 0)
+        formatAuto.setText(
+            preferences.getString(KEY_FORMAT, null)?.takeIf { it in formatOptions } ?: "ZIP", false
+        )
         compressionAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, compressionOptions)
         )
-        compressionAuto.setText("快速", false)
-        encryptionAuto.setText("无", false)
+        compressionAuto.setText(
+            preferences.getString(KEY_COMPRESSION, null)?.takeIf { it in compressionOptions }
+                ?: "快速",
+            false
+        )
+        // refreshEncryptionOptions() maps any non-"无" text to the format's encrypted option.
+        encryptionAuto.setText(
+            if (preferences.getBoolean(KEY_ENCRYPTED, false)) "AES-256" else "无", false
+        )
         refreshEncryptionOptions()
         splitAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, splitOptions.keys.toList())
         )
-        splitAuto.setText("不分卷", false)
+        splitAuto.setText(
+            preferences.getString(KEY_SPLIT, null)?.takeIf { it in splitOptions } ?: "不分卷",
+            false
+        )
         encryptionAuto.setOnItemClickListener { _, _, _, _ -> updatePasswordVisibility() }
-        formatAuto.setOnItemClickListener { _, _, _, _ -> refreshEncryptionOptions() }
+        formatAuto.setOnItemClickListener { _, _, _, _ ->
+            refreshEncryptionOptions()
+            applyExtension(formatAuto.text.toString())
+        }
     }
 
     // Offer only the encryption options the selected format supports, keeping an "encrypted"
@@ -153,6 +169,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             files.first().path.parent?.fileName?.toString() ?: "archive"
         }
         nameEdit.setText("$baseName.zip")
+        applyExtension(formatAuto.text.toString())
     }
 
     private fun applyExtension(format: String) {
@@ -213,6 +230,12 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         }
         val compressionLevel =
             compressionOptions.indexOf(compressionAuto.text.toString()).takeIf { it >= 0 } ?: 2
+        requireContext().getSharedPreferences(PREFERENCES_NAME, 0).edit()
+            .putString(KEY_FORMAT, formatLabel)
+            .putString(KEY_COMPRESSION, compressionAuto.text.toString())
+            .putString(KEY_SPLIT, splitAuto.text.toString())
+            .putBoolean(KEY_ENCRYPTED, encryptionLabel != "无")
+            .apply()
         listener.archive(
             args.files, name, format, filter, password, splitSize, compressionLevel,
             encryptFileNames
@@ -222,6 +245,11 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
 
     companion object {
         private const val MAX_SPLIT_VOLUMES_TO_CHECK = 200
+        private const val PREFERENCES_NAME = "create_archive"
+        private const val KEY_FORMAT = "format"
+        private const val KEY_COMPRESSION = "compression"
+        private const val KEY_SPLIT = "split"
+        private const val KEY_ENCRYPTED = "encrypted"
 
         private val archiveExtensions =
             listOf(".tar.gz", ".tar.xz", ".tar.zst", ".zip", ".7z", ".tar")
