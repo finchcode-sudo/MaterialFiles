@@ -13,6 +13,13 @@ import me.zhanghai.android.files.util.asPathName
 
 fun MimeType.Companion.guessFromPath(path: String): MimeType {
     val fileName = path.asPathName().fileName ?: return DIRECTORY
+    // A numbered volume of a split archive, like "name.7z.002", is of the archive's type.
+    fileName.archiveVolumeInnerName()?.let { innerName ->
+        val innerMimeType = guessFromExtension(innerName.asFileName().singleExtension)
+        if (innerMimeType.isSupportedArchive) {
+            return innerMimeType
+        }
+    }
     return guessFromExtension(fileName.asFileName().singleExtension)
 }
 

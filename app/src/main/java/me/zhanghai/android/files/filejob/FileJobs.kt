@@ -41,6 +41,7 @@ import me.zhanghai.android.files.app.mainExecutor
 import me.zhanghai.android.files.compat.mainExecutorCompat
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.archiveVolumeInnerName
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.file.loadFileItem
@@ -180,6 +181,10 @@ private fun FileJob.getTargetFileName(source: Path): Path {
         val archiveFile = source.archiveFile.asByteStringListPath()
         val archiveRoot = archiveFile.createArchiveRootPath()
         if (source == archiveRoot) {
+            // Don't name the folder "name.7z" for "name.7z.001".
+            archiveFile.fileName?.toString()?.archiveVolumeInnerName()?.let { innerName ->
+                return archiveFile.fileSystem.getPath(innerName.asFileName().baseName)
+            }
             return archiveFile.fileSystem.getPath(
                 archiveFile.fileNameByteString!!.asFileName().baseName
             )
