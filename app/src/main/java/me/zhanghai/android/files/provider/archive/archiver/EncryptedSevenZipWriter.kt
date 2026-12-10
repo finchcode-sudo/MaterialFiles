@@ -139,6 +139,10 @@ object EncryptedSevenZipWriter {
             return read
         }
 
+        override fun close() {
+            finish()
+        }
+
         fun finish() {
             if (finished) {
                 return
@@ -192,6 +196,6 @@ object EncryptedSevenZipWriter {
         }
 
         // The channel is owned and closed by the caller.
-        override fun close() {}
+        fun close() {}
     }
 }
