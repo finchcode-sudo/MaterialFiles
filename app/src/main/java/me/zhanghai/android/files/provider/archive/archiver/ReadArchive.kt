@@ -204,8 +204,17 @@ class ReadArchive : Closeable {
 
     @Throws(ArchiveException::class)
     override fun close() {
+        // Freeing a libarchive handle twice aborts the whole process.
+        synchronized(this) {
+            if (closed) {
+                return
+            }
+            closed = true
+        }
         Archive.readFree(archive)
     }
+
+    private var closed = false
 
     class Entry(
         val name: String,
