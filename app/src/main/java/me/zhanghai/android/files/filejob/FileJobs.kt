@@ -1666,7 +1666,11 @@ class InstallApkJob(private val file: Path) : FileJob() {
     override fun run() {
         open(
             file, R.string.file_install_apk_from_background_title_format,
-            R.string.file_install_apk_from_background_text
+            R.string.file_install_apk_from_background_text,
+            // Keep downloaded APKs where the user can find them.
+            targetDirectory = Paths.get(
+                android.os.Environment.getExternalStorageDirectory().path, "质感文件", "download"
+            )
         ) { file ->
             val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 file.fileProviderUri
@@ -1717,6 +1721,7 @@ private fun FileJob.open(
     file: Path,
     @StringRes notificationTitleFormatRes: Int,
     @StringRes notificationTextRes: Int,
+    targetDirectory: Path? = null,
     intentCreator: (Path) -> Intent
 ) {
     val isExtract = file.isArchivePath
@@ -1727,7 +1732,7 @@ private fun FileJob.open(
             R.plurals.file_job_copy_scan_notification_title_format
         }
     )
-    val cacheDirectory = Paths.get(cacheDirectory.path, "open_cache")
+    val cacheDirectory = targetDirectory ?: Paths.get(cacheDirectory.path, "open_cache")
     cacheDirectory.createDirectories()
     val targetFileName = getTargetFileName(file)
     val targetFile = cacheDirectory.resolveForeign(targetFileName)
