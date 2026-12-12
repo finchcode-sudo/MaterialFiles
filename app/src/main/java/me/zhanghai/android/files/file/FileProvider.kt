@@ -261,21 +261,16 @@ class FileProvider : ContentProvider() {
 
         @Throws(ErrnoException::class)
         override fun onGetSize(): Long {
-            me.zhanghai.android.files.util.DebugLog.log("proxyfd onGetSize")
             ensureNotReleased()
             return try {
-                channel.size().also {
-                    me.zhanghai.android.files.util.DebugLog.log("proxyfd onGetSize -> $it")
-                }
+                channel.size()
             } catch (e: IOException) {
-                me.zhanghai.android.files.util.DebugLog.log("proxyfd onGetSize FAIL", e)
                 throw e.toErrnoException()
             }
         }
 
         @Throws(ErrnoException::class)
         override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
-            me.zhanghai.android.files.util.DebugLog.log("proxyfd onRead offset=$offset size=$size")
             ensureNotReleased()
             if (this.offset != offset) {
                 try {
@@ -292,7 +287,6 @@ class FileProvider : ContentProvider() {
                 val channelSize = try {
                     channel.read(buffer)
                 } catch (e: IOException) {
-                    me.zhanghai.android.files.util.DebugLog.log("proxyfd onRead FAIL", e)
                     throw e.toErrnoException()
                 }
                 if (channelSize == -1) {
@@ -300,9 +294,6 @@ class FileProvider : ContentProvider() {
                 }
                 this.offset += channelSize
             }
-            me.zhanghai.android.files.util.DebugLog.log(
-                "proxyfd onRead offset=$offset -> ${(this.offset - offset).toInt()}"
-            )
             return (this.offset - offset).toInt()
         }
 

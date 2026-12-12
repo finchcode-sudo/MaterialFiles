@@ -7,7 +7,6 @@ import java8.nio.channels.SeekableByteChannel
 import java8.nio.file.Path
 import java8.nio.file.StandardOpenOption
 import me.zhanghai.android.files.provider.common.newByteChannel
-import me.zhanghai.android.files.util.DebugLog
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -32,7 +31,6 @@ object HttpStreamServer {
                 this.server = it
             }
         } catch (t: Throwable) {
-            DebugLog.log("http stream server start failed", t)
             return null
         }
         val token = tokensByPath.getOrPut(path) {
@@ -50,7 +48,6 @@ object HttpStreamServer {
             return try {
                 respond(session, path)
             } catch (t: Throwable) {
-                DebugLog.log("http stream error", t)
                 newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "")
             }
         }
