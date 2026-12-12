@@ -387,8 +387,11 @@ class FileListAdapter(
             } else {
                 descriptionText.tag = null
                 val size = attributes.fileSize.formatHumanReadable(context)
+                val fullDate = java.text.SimpleDateFormat(
+                    "yyyy年M月d日  HH:mm", java.util.Locale.getDefault()
+                ).format(java.util.Date(attributes.lastModifiedTime().toMillis()))
                 descriptionText.text =
-                    listOf(lastModificationTime, size).joinToString(descriptionSeparator)
+                    listOf(fullDate, size).joinToString(descriptionSeparator)
             }
         }
         val isArchivePath = path.isArchivePath
