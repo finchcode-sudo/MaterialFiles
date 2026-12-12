@@ -51,13 +51,31 @@ fun DavResource.getRangeCompat(
         request.header("Range", "bytes=$offset-$lastIndex")
         httpClient.newCall(request.build()).execute()
     }
-        .also {
-            checkStatus(it)
-            if (it.code != HttpURLConnection.HTTP_PARTIAL) {
+        .also { checkStatus(it) }
+        .let {
+            val stream = it.body!!.byteStream()
+            if (it.code == HttpURLConnection.HTTP_PARTIAL) {
+                stream
+            } else if (it.code == HttpURLConnection.HTTP_OK) {
+                // Some servers (e.g. cloud-drive gateways) ignore Range and send the whole file
+                // from the start; skip to the requested offset instead of failing the read.
+                var remaining = offset
+                while (remaining > 0) {
+                    val skipped = stream.skip(remaining)
+                    if (skipped <= 0) {
+                        if (stream.read() == -1) {
+                            break
+                        }
+                        remaining--
+                    } else {
+                        remaining -= skipped
+                    }
+                }
+                stream
+            } else {
                 throw HttpException(it)
             }
         }
-        .body!!.byteStream()
 
 // This doesn't follow redirects since the request body is one-shot anyway.
 @Throws(DavException::class, IOException::class)

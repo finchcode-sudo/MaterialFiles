@@ -23,6 +23,9 @@ class FileByteChannel(
     isAppend: Boolean
 ) : AbstractFileByteChannel(isAppend) {
     private var nextSequentialWritePosition = 0L
+    // Players ask for the size repeatedly; each uncached call is a PROPFIND round trip.
+    @Volatile
+    private var cachedSize: Long? = null
     private var sequentialWriteOutputStream: OutputStream? = null
 
     @Throws(IOException::class)
@@ -46,6 +49,7 @@ class FileByteChannel(
 
     @Throws(IOException::class)
     override fun onWrite(position: Long, source: ByteBuffer) {
+        cachedSize = null
         when (patchSupport) {
             PatchSupport.APACHE ->
                 resource.putRangeCompat(source, position) {}
@@ -70,6 +74,7 @@ class FileByteChannel(
 
     @Throws(IOException::class)
     override fun onTruncate(size: Long) {
+        cachedSize = null
         if (size == 0L) {
             resource.put(byteArrayOf().toRequestBody()) {}
         } else {
@@ -79,10 +84,13 @@ class FileByteChannel(
 
     @Throws(IOException::class)
     override fun onSize(): Long {
+        cachedSize?.let { return it }
         val getContentLength =
             Client.findProperties(resource, GetContentLength.NAME)[GetContentLength::class.java]
                 ?: throw IOException("Missing GetContentLength")
-        return getContentLength.contentLength ?: throw IOException("Invalid GetContentLength")
+        val size = getContentLength.contentLength ?: throw IOException("Invalid GetContentLength")
+        cachedSize = size
+        return size
     }
 
     @Throws(IOException::class)
