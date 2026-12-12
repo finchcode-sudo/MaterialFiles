@@ -62,6 +62,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     )
 
     private lateinit var nameEdit: android.widget.EditText
+    private lateinit var deleteSourceCheck: android.widget.CheckBox
+    private lateinit var separateCheck: android.widget.CheckBox
     private lateinit var nameLayout: com.google.android.material.textfield.TextInputLayout
     private lateinit var formatAuto: MaterialAutoCompleteTextView
     private lateinit var compressionAuto: MaterialAutoCompleteTextView
@@ -107,6 +109,10 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         passwordLayout = root.findViewById(R.id.passwordLayout)
         passwordEdit = root.findViewById(R.id.passwordEditText)
         splitAuto = root.findViewById(R.id.splitAutoComplete)
+        deleteSourceCheck = root.findViewById(R.id.deleteSourceCheckBox)
+        separateCheck = root.findViewById(R.id.separateArchiveCheckBox)
+        deleteSourceCheck.isChecked = false
+        separateCheck.isChecked = false
 
         val dialog = MaterialAlertDialogBuilder(context, R.style.MaterialDialog)
             .setCustomTitle(createTitleView(context))
@@ -262,10 +268,25 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             .putBoolean(KEY_ENCRYPTED, encryptionLabel != "无")
             .putBoolean(KEY_SOLID, solid)
             .apply()
-        listener.archive(
-            args.files, name, format, filter, password, splitSize, compressionLevel,
-            encryptFileNames, solid
-        )
+        val deleteSources = deleteSourceCheck.isChecked
+        if (separateCheck.isChecked && args.files.size > 1) {
+            val extension = name.removePrefix(baseName)
+            for (file in args.files) {
+                val fileName = file.path.fileName.toString()
+                val single = fileItemSetOf(file)
+                val fileBase = fileName.substringBeforeLast('.', fileName).ifEmpty { fileName }
+                listener.archive(
+                    single, fileBase + extension,
+                    format, filter, password, splitSize, compressionLevel, encryptFileNames, solid,
+                    deleteSources
+                )
+            }
+        } else {
+            listener.archive(
+                args.files, name, format, filter, password, splitSize, compressionLevel,
+                encryptFileNames, solid, deleteSources
+            )
+        }
         dismiss()
     }
 
@@ -307,7 +328,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             splitSize: Long,
             compressionLevel: Int,
             encryptFileNames: Boolean,
-            sevenZipSolid: Boolean
+            sevenZipSolid: Boolean,
+            deleteSources: Boolean
         )
     }
 }

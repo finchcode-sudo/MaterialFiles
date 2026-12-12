@@ -151,12 +151,13 @@ class FileJobService : Service() {
             compressionLevel: Int,
             encryptFileNames: Boolean,
             sevenZipSolid: Boolean,
+            deleteSources: Boolean,
             context: Context
         ) {
             startJob(
                 ArchiveFileJob(
                     sources, archiveFile, format, filter, password, splitSize, compressionLevel,
-                    encryptFileNames, sevenZipSolid
+                    encryptFileNames, sevenZipSolid, deleteSources
                 ),
                 context
             )

@@ -640,13 +640,27 @@ class ArchiveFileJob(
     // 7z only: also encrypt file names (header), written through 7-Zip-JBinding.
     private val encryptFileNames: Boolean = false,
     // 7z only; libarchive always writes solid archives, so non-solid goes through 7-Zip-JBinding.
-    private val sevenZipSolid: Boolean = true
+    private val sevenZipSolid: Boolean = true,
+    private val deleteSources: Boolean = false
 ) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
         ArchiveProgressRegistry.create(id)
         try {
             runArchive()
+            if (deleteSources) {
+                // Only reached when archiving succeeded; never delete the archive itself.
+                val toDelete = sources.filter { it != archiveFile && !archiveFile.startsWith(it) }
+                val scanInfo = scan(
+                    toDelete, R.plurals.file_job_delete_scan_notification_title_format
+                )
+                val deleteInfo = TransferInfo(scanInfo, null)
+                val actionAllInfo = ActionAllInfo()
+                for (source in toDelete) {
+                    deleteRecursively(source, deleteInfo, actionAllInfo)
+                    throwIfInterrupted()
+                }
+            }
         } finally {
             ArchiveProgressRegistry.get(id)?.let { it.value = it.value.copy(finished = true) }
             ArchiveProgressRegistry.remove(id)
@@ -1180,34 +1194,6 @@ class DeleteFileJob(private val paths: List<Path>) : FileJob() {
             deleteRecursively(path, transferInfo, actionAllInfo)
             throwIfInterrupted()
         }
-    }
-
-    @Throws(IOException::class)
-    private fun deleteRecursively(
-        path: Path,
-        transferInfo: TransferInfo,
-        actionAllInfo: ActionAllInfo
-    ) {
-        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-            delete(path, transferInfo, actionAllInfo)
-            throwIfInterrupted()
-            return
-        }
-        // List the children fully before deleting any of them: deleting while iterating a
-        // directory stream makes FUSE-backed storage skip entries, which left directories
-        // non-empty (DirectoryNotEmptyException). Re-list afterwards to catch any leftovers.
-        for (pass in 0 until 3) {
-            val children = path.newDirectoryStream().use { it.toList() }
-            if (children.isEmpty()) {
-                break
-            }
-            for (child in children) {
-                deleteRecursively(child, transferInfo, actionAllInfo)
-                throwIfInterrupted()
-            }
-        }
-        delete(path, transferInfo, actionAllInfo)
-        throwIfInterrupted()
     }
 }
 
@@ -2572,4 +2558,32 @@ private fun FileJob.postWriteNotification(transferInfo: TransferInfo) {
     val max = size.toInt()
     val progress = transferredSize.toInt()
     postNotification(title, text, null, null, max, progress, false, true)
+}
+
+@Throws(IOException::class)
+private fun FileJob.deleteRecursively(
+    path: Path,
+    transferInfo: TransferInfo,
+    actionAllInfo: ActionAllInfo
+) {
+    if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+        delete(path, transferInfo, actionAllInfo)
+        throwIfInterrupted()
+        return
+    }
+    // List the children fully before deleting any of them: deleting while iterating a
+    // directory stream makes FUSE-backed storage skip entries, which left directories
+    // non-empty (DirectoryNotEmptyException). Re-list afterwards to catch any leftovers.
+    for (pass in 0 until 3) {
+        val children = path.newDirectoryStream().use { it.toList() }
+        if (children.isEmpty()) {
+            break
+        }
+        for (child in children) {
+            deleteRecursively(child, transferInfo, actionAllInfo)
+            throwIfInterrupted()
+        }
+    }
+    delete(path, transferInfo, actionAllInfo)
+    throwIfInterrupted()
 }
