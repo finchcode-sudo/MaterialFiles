@@ -271,7 +271,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         val deleteSources = deleteSourceCheck.isChecked
         if (separateCheck.isChecked && args.files.size > 1) {
             val extension = name.removePrefix(baseName)
-            for (file in args.files) {
+            for (file in args.files.toList()) {
                 val fileName = file.path.fileName.toString()
                 val single = fileItemSetOf(file)
                 val fileBase = fileName.substringBeforeLast('.', fileName).ifEmpty { fileName }
