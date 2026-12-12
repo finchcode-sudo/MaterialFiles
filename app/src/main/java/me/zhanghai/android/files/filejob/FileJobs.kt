@@ -2655,9 +2655,7 @@ class EncryptFileJob(
                 )
                 cipher = encryptedFile.cipherAt(key, 0)
                 val targetName = if (randomizeName) {
-                    val random = java.security.SecureRandom()
-                    ByteArray(8).also { random.nextBytes(it) }
-                        .joinToString("") { "%02x".format(it) } + encryptedFile.EXTENSION
+                    me.zhanghai.android.files.file.RandomFileName.generate(encryptedFile.EXTENSION)
                 } else {
                     name + encryptedFile.EXTENSION
                 }
