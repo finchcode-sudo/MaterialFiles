@@ -38,6 +38,7 @@ import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.app.storageManager
 import me.zhanghai.android.files.compat.ProxyFileDescriptorCallbackCompat
 import me.zhanghai.android.files.compat.openProxyFileDescriptorCompat
+import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.InvalidFileNameException
 import me.zhanghai.android.files.provider.common.IsDirectoryException
 import me.zhanghai.android.files.provider.common.force
@@ -415,3 +416,16 @@ private val Uri.fileProviderPath: Path
         val uriPath = Uri.decode(path).substring(1)
         return Paths.get(URI.create(uriPath))
     }
+
+/**
+ * The URI for opening this file in a viewer: for audio/video on remote providers a streaming
+ * http:// URL, which players handle far better than a proxied file descriptor.
+ */
+fun Path.viewUri(mimeType: MimeType): Uri {
+    val remote = !isLinuxPath && !isDocumentPath &&
+        !isArchivePath
+    if (remote && (mimeType.value.startsWith("video/") || mimeType.value.startsWith("audio/"))) {
+        streamingUriOrNull()?.let { return it }
+    }
+    return fileProviderUri
+}

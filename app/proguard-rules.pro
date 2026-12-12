@@ -67,3 +67,6 @@
 # 7-Zip-JBinding (JNI)
 -keep class net.sf.sevenzipjbinding.** { *; }
 -dontwarn net.sf.sevenzipjbinding.**
+
+-dontwarn fi.iki.elonen.**
+-keep class fi.iki.elonen.** { *; }
