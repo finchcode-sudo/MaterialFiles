@@ -84,6 +84,7 @@ import me.zhanghai.android.files.navigation.NavigationRootMapLiveData
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.UserActionRequiredException
+import me.zhanghai.android.files.provider.document.isDocumentPath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.terminal.Terminal
@@ -1290,7 +1291,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     override fun installApk(file: FileItem) {
         val path = file.path
         val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            if (!path.isArchivePath) path.fileProviderUri else null
+            // Remote providers (WebDAV, FTP, SFTP...) would make the system installer read the
+            // APK over the network with random access, which hangs on "analyzing"; download it
+            // to the cache first instead.
+            if (path.isLinuxPath || path.isDocumentPath) path.fileProviderUri else null
         } else {
             // PackageInstaller only supports file URI before N.
             if (path.isLinuxPath) Uri.fromFile(path.toFile()) else null
