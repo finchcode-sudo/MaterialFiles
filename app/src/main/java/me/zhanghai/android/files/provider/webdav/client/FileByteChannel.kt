@@ -30,6 +30,30 @@ class FileByteChannel(
 
     @Throws(IOException::class)
     override fun onRead(position: Long, size: Int): ByteBuffer {
+        // Long transfers from cloud drives are often cut ("Connection reset"); retrying the same
+        // range request resumes exactly where it stopped.
+        var attempt = 0
+        while (true) {
+            try {
+                return readRange(position, size)
+            } catch (e: HttpException) {
+                throw e
+            } catch (e: IOException) {
+                if (e is java.io.InterruptedIOException || ++attempt > MAX_READ_RETRIES) {
+                    throw e
+                }
+                try {
+                    Thread.sleep(1000L * attempt)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw java.io.InterruptedIOException()
+                }
+            }
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun readRange(position: Long, size: Int): ByteBuffer {
         val inputStream = try {
             resource.getRangeCompat("*/*", position, size, null) { cachedSize = it }
         } catch (e: HttpException) {
@@ -100,5 +124,6 @@ class FileByteChannel(
 
     companion object {
         private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        private const val MAX_READ_RETRIES = 8
     }
 }
