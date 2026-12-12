@@ -942,6 +942,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             val isAnyFileEncrypted =
                 files.any { EncryptedFile.isEncryptedName(it.path.fileName.toString()) }
             menu.findItem(R.id.action_encrypt).isVisible = !isCurrentPathReadOnly &&
+                (viewModel.currentPath.isLinuxPath || viewModel.currentPath.isDocumentPath) &&
                 !isAnyFileEncrypted && files.none { it.attributes.isDirectory }
             menu.findItem(R.id.action_decrypt).isVisible =
                 !isCurrentPathReadOnly && areAllFilesEncrypted
