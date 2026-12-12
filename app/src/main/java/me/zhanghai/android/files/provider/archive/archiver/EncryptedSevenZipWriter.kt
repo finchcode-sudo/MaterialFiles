@@ -37,6 +37,8 @@ object EncryptedSevenZipWriter {
         items: List<Item>,
         // Null for no encryption at all.
         password: String?,
+        // Also encrypt the file names (the archive header); only meaningful with a password.
+        encryptHeader: Boolean,
         solid: Boolean,
         compressionLevel: Int,
         onFileStarted: (Item) -> Unit,
@@ -103,13 +105,14 @@ object EncryptedSevenZipWriter {
         var outArchive: net.sf.sevenzipjbinding.IOutCreateArchive7z? = null
         try {
             outArchive = SevenZip.openOutArchive7z()
-            if (password != null) {
+            val headerEncrypted = password != null && encryptHeader
+            if (headerEncrypted) {
                 outArchive.setHeaderEncryption(true)
             }
             outArchive.setLevel(levelMap[compressionLevel.coerceIn(0, levelMap.size - 1)])
             // setSolid(false) makes 7-Zip-JBinding drop the other properties (header encryption
             // included), so with a password the archive is always left solid.
-            if (password == null && !solid) {
+            if (!headerEncrypted && !solid) {
                 outArchive.setSolid(false)
             }
             outArchive.createArchive(outStream, items.size, callback)

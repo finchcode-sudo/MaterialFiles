@@ -49,7 +49,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     // ZIP can only encrypt content; 7z can also encrypt the file names (header).
     private fun encryptionOptionsFor(format: String): List<String> = when (format) {
         "ZIP" -> listOf("无", "AES-256")
-        "7Z" -> listOf("无", "AES-256（含文件名）")
+        "7Z" -> listOf("无", "AES-256", "AES-256（含文件名）")
         else -> listOf("无")
     }
     private val splitOptions = linkedMapOf(
@@ -174,11 +174,18 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     // choice (and the typed password) when switching between formats that both support it.
     private fun refreshEncryptionOptions() {
         val options = encryptionOptionsFor(formatAuto.text.toString().ifBlank { "ZIP" })
-        val wasEncrypted = encryptionAuto.text.toString() != "无"
+        val current = encryptionAuto.text.toString()
         encryptionAuto.setAdapter(
             ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, options)
         )
-        encryptionAuto.setText(if (wasEncrypted && options.size > 1) options[1] else "无", false)
+        encryptionAuto.setText(
+            when {
+                current in options -> current
+                current != "无" && options.size > 1 -> options[1]
+                else -> "无"
+            },
+            false
+        )
         updatePasswordVisibility()
     }
 

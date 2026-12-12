@@ -674,8 +674,10 @@ class ArchiveFileJob(
         )
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, archiveFile)
+        // libarchive's 7z writer can neither encrypt nor write non-solid archives.
         if (encryptFileNames ||
-            (format == me.zhanghai.android.libarchive.Archive.FORMAT_7ZIP && !sevenZipSolid)) {
+            (format == me.zhanghai.android.libarchive.Archive.FORMAT_7ZIP &&
+                (!sevenZipSolid || password != null))) {
             runEncryptedSevenZip(transferInfo)
             return
         }
@@ -774,7 +776,7 @@ class ArchiveFileJob(
             var lastPostMillis = 0L
             try {
                 EncryptedSevenZipWriter.write(
-                    channel, items, if (encryptFileNames) password else null, sevenZipSolid,
+                    channel, items, password, encryptFileNames, sevenZipSolid,
                     compressionLevel,
                     onFileStarted = { postArchiveNotification(transferInfo, it.file) },
                     onFileFinished = {
