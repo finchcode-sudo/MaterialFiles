@@ -330,15 +330,20 @@ class FileListAdapter(
                 val modifiedMillis = attributes.lastModifiedTime().toMillis()
                 val cached = directoryItemCounts[path]?.takeIf { it.first == modifiedMillis }?.second
                 descriptionText.tag = path
-                fun describe(info: Pair<Int, Long>): String = listOf(
-                    context.getString(countFormat, info.first),
-                    info.second.asFileSize().formatHumanReadable(context),
-                    lastModificationTime
-                ).joinToString(descriptionSeparator)
+                val fullDate = java.text.SimpleDateFormat(
+                    "yyyy年M月d日  HH:mm", java.util.Locale.getDefault()
+                ).format(java.util.Date(modifiedMillis))
+                val nameWithoutCount = file.name
+                fun describe(info: Pair<Int, Long>): String {
+                    holder.nameText.text = nameWithoutCount + "  (" +
+                        context.getString(countFormat, info.first) + ")"
+                    return fullDate + descriptionSeparator +
+                        info.second.asFileSize().formatHumanReadable(context)
+                }
                 if (cached != null) {
                     descriptionText.text = describe(cached)
                 } else {
-                    descriptionText.text = lastModificationTime
+                    descriptionText.text = fullDate
                     if (path.isLinuxPath) {
                         val pathString = path.toString()
                         directoryCountExecutor.execute {
