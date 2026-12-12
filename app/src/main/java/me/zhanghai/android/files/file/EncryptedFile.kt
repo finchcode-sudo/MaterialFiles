@@ -17,12 +17,19 @@ import javax.crypto.spec.SecretKeySpec
  */
 object EncryptedFile {
     const val EXTENSION = ".enc"
-    const val HEADER_SIZE = 8 + 16 + 16 + 16
+    private const val FIXED_SIZE = 8 + 16 + 16 + 16
 
     private val MAGIC = "MFENC001".toByteArray(Charsets.US_ASCII)
+    private val MAGIC2 = "MFENC002".toByteArray(Charsets.US_ASCII)
+    private const val MAX_NAME_BYTES = 1024
     private const val ITERATIONS = 50_000
 
-    class Key(val keyBytes: ByteArray, val iv: ByteArray)
+    class Key(
+        val keyBytes: ByteArray,
+        val iv: ByteArray,
+        val dataOffset: Long = FIXED_SIZE.toLong(),
+        val originalName: String? = null
+    )
 
     fun isEncryptedName(name: String): Boolean = name.endsWith(EXTENSION, ignoreCase = true)
 
@@ -37,38 +44,71 @@ object EncryptedFile {
             .copyOf(16)
 
     /** Creates a fresh header and the key for encrypting a new file. */
-    fun newHeader(password: String): Pair<ByteArray, Key> {
+    fun newHeader(password: String, originalName: String? = null): Pair<ByteArray, Key> {
         val random = SecureRandom()
         val salt = ByteArray(16).also { random.nextBytes(it) }
         val iv = ByteArray(16).also { random.nextBytes(it) }
         val keyBytes = deriveKey(password, salt)
-        val header = MAGIC + salt + iv + verifier(keyBytes)
-        return header to Key(keyBytes, iv)
+        val nameBytes = originalName?.toByteArray(Charsets.UTF_8)?.takeIf { it.size <= MAX_NAME_BYTES }
+            ?: ByteArray(0)
+        val encryptedName = if (nameBytes.isEmpty()) nameBytes else nameCipher(keyBytes, iv).doFinal(nameBytes)
+        val header = MAGIC2 + salt + iv + verifier(keyBytes) +
+            byteArrayOf((nameBytes.size shr 8).toByte(), nameBytes.size.toByte()) + encryptedName
+        return header to Key(
+            keyBytes, iv, header.size.toLong(), if (nameBytes.isEmpty()) null else originalName
+        )
+    }
+
+    private fun nameCipher(keyBytes: ByteArray, iv: ByteArray): Cipher {
+        val nameIv = MessageDigest.getInstance("SHA-256")
+            .digest(iv + "name".toByteArray(Charsets.US_ASCII)).copyOf(16)
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(nameIv))
+        return cipher
     }
 
     /** Returns the key, or null if the password is wrong. */
     @Throws(IOException::class)
     fun readKey(channel: SeekableByteChannel, password: String): Key? {
-        val header = ByteArray(HEADER_SIZE)
-        val buffer = ByteBuffer.wrap(header)
         channel.position(0)
-        while (buffer.hasRemaining()) {
-            if (channel.read(buffer) == -1) {
-                throw IOException("Not an encrypted file")
-            }
-        }
-        if (!header.copyOfRange(0, 8).contentEquals(MAGIC)) {
+        val header = readFully(channel, FIXED_SIZE)
+        val isV2 = header.copyOfRange(0, 8).contentEquals(MAGIC2)
+        if (!isV2 && !header.copyOfRange(0, 8).contentEquals(MAGIC)) {
             throw IOException("Not an encrypted file")
         }
         val salt = header.copyOfRange(8, 24)
         val iv = header.copyOfRange(24, 40)
         val expectedVerifier = header.copyOfRange(40, 56)
         val keyBytes = deriveKey(password, salt)
-        return if (MessageDigest.isEqual(verifier(keyBytes), expectedVerifier)) {
-            Key(keyBytes, iv)
-        } else {
-            null
+        if (!MessageDigest.isEqual(verifier(keyBytes), expectedVerifier)) {
+            return null
         }
+        if (!isV2) {
+            return Key(keyBytes, iv)
+        }
+        val lengthBytes = readFully(channel, 2)
+        val nameLength = ((lengthBytes[0].toInt() and 0xFF) shl 8) or (lengthBytes[1].toInt() and 0xFF)
+        if (nameLength > MAX_NAME_BYTES) {
+            throw IOException("Not an encrypted file")
+        }
+        val name = if (nameLength == 0) {
+            null
+        } else {
+            String(nameCipher(keyBytes, iv).doFinal(readFully(channel, nameLength)), Charsets.UTF_8)
+        }
+        return Key(keyBytes, iv, (FIXED_SIZE + 2 + nameLength).toLong(), name)
+    }
+
+    @Throws(IOException::class)
+    private fun readFully(channel: SeekableByteChannel, size: Int): ByteArray {
+        val bytes = ByteArray(size)
+        val buffer = ByteBuffer.wrap(bytes)
+        while (buffer.hasRemaining()) {
+            if (channel.read(buffer) == -1) {
+                throw IOException("Not an encrypted file")
+            }
+        }
+        return bytes
     }
 
     /** A cipher positioned at [position] bytes into the content (CTR is symmetric). */

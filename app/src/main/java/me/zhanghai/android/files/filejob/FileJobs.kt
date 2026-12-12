@@ -1734,7 +1734,9 @@ private fun FileJob.open(
             R.plurals.file_job_copy_scan_notification_title_format
         }
     )
-    val cacheDirectory = targetDirectory ?: Paths.get(cacheDirectory.path, "open_cache")
+    val cacheDirectory = targetDirectory ?: Paths.get(
+        android.os.Environment.getExternalStorageDirectory().path, "质感文件", "download"
+    )
     cacheDirectory.createDirectories()
     val targetFileName = getTargetFileName(file)
     val targetFile = cacheDirectory.resolveForeign(targetFileName)
@@ -2598,7 +2600,8 @@ private fun FileJob.deleteRecursively(
 class EncryptFileJob(
     private val sources: List<Path>,
     private val password: String,
-    private val decrypt: Boolean
+    private val decrypt: Boolean,
+    private val randomizeName: Boolean = false
 ) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
@@ -2609,17 +2612,7 @@ class EncryptFileJob(
         val scanInfo = scan(files, R.plurals.file_job_encrypt_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, null)
         for (file in files) {
-            val name = file.fileName.toString()
-            val targetName = if (decrypt) {
-                if (!me.zhanghai.android.files.file.EncryptedFile.isEncryptedName(name)) {
-                    throw IOException("Not an encrypted file: $name")
-                }
-                name.dropLast(me.zhanghai.android.files.file.EncryptedFile.EXTENSION.length)
-            } else {
-                name + me.zhanghai.android.files.file.EncryptedFile.EXTENSION
-            }
-            val target = file.resolveSibling(targetName)
-            processFile(file, target, transferInfo)
+            processFile(file, transferInfo)
             transferInfo.incrementTransferredFileCount()
             throwIfInterrupted()
         }
@@ -2628,11 +2621,11 @@ class EncryptFileJob(
     @Throws(IOException::class)
     private fun processFile(
         source: Path,
-        target: Path,
         transferInfo: TransferInfo
     ) {
         val input = source.newByteChannel(StandardOpenOption.READ)
         var output: java8.nio.channels.SeekableByteChannel? = null
+        var target: Path? = null
         var succeeded = false
         try {
             val encryptedFile = me.zhanghai.android.files.file.EncryptedFile
@@ -2640,14 +2633,35 @@ class EncryptFileJob(
             if (decrypt) {
                 val key = encryptedFile.readKey(input, password)
                     ?: throw IOException("Wrong password")
-                input.position(encryptedFile.HEADER_SIZE.toLong())
+                input.position(key.dataOffset)
                 cipher = encryptedFile.cipherAt(key, 0)
+                val name = source.fileName.toString()
+                if (!encryptedFile.isEncryptedName(name)) {
+                    throw IOException("Not an encrypted file: $name")
+                }
+                val stripped = name.dropLast(encryptedFile.EXTENSION.length)
+                val original = key.originalName?.takeIf {
+                    it.isNotBlank() && it != "." && it != ".." &&
+                        !it.contains('/') && !it.contains('\u0000')
+                }
+                target = source.resolveSibling(original ?: stripped)
                 output = target.newByteChannel(
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
                 )
             } else {
-                val (header, key) = encryptedFile.newHeader(password)
+                val name = source.fileName.toString()
+                val (header, key) = encryptedFile.newHeader(
+                    password, if (randomizeName) name else null
+                )
                 cipher = encryptedFile.cipherAt(key, 0)
+                val targetName = if (randomizeName) {
+                    val random = java.security.SecureRandom()
+                    ByteArray(8).also { random.nextBytes(it) }
+                        .joinToString("") { "%02x".format(it) } + encryptedFile.EXTENSION
+                } else {
+                    name + encryptedFile.EXTENSION
+                }
+                target = source.resolveSibling(targetName)
                 output = target.newByteChannel(
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
                 )
@@ -2678,7 +2692,7 @@ class EncryptFileJob(
                 output?.close()
             } catch (ignored: IOException) {
             }
-            if (!succeeded && output != null) {
+            if (!succeeded && output != null && target != null) {
                 try {
                     Files.deleteIfExists(target)
                 } catch (ignored: IOException) {

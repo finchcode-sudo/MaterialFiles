@@ -67,7 +67,7 @@ object HttpStreamServer {
         private fun respond(session: IHTTPSession, entry: Entry): Response {
             val path = entry.path
             val key = entry.key
-            val headerSize = if (key != null) EncryptedFile.HEADER_SIZE.toLong() else 0L
+            val headerSize = if (key != null) key.dataOffset else 0L
             val channel = path.newByteChannel(StandardOpenOption.READ)
             var keepOpen = false
             try {

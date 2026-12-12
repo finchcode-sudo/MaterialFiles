@@ -844,6 +844,7 @@
     <string name="file_decrypt_password_title">Enter password</string>
     <string name="file_encrypt_password_hint">Password</string>
     <string name="file_encrypt_password_confirm_hint">Confirm password</string>
+    <string name="file_encrypt_random_name">Also encrypt file name (use a random name)</string>
     <string name="file_encrypt_password_mismatch">Passwords do not match</string>
     <string name="file_encrypt_password_wrong">Wrong password</string>
     <string name="file_encrypt_folders_unsupported">Folders can\'t be encrypted</string>

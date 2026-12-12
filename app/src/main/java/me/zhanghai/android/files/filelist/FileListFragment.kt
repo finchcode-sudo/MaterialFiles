@@ -1064,6 +1064,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val context = requireContext()
         val passwordEdit = passwordField(R.string.file_encrypt_password_hint)
         val confirmEdit = passwordField(R.string.file_encrypt_password_confirm_hint)
+        val randomNameCheck = android.widget.CheckBox(context).apply {
+            setText(R.string.file_encrypt_random_name)
+        }
         val layout = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             val padding = (24 * resources.displayMetrics.density).toInt()
@@ -1071,6 +1074,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             addView(passwordEdit)
             if (!decrypt) {
                 addView(confirmEdit)
+                addView(randomNameCheck)
             }
         }
         val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
@@ -1092,7 +1096,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 } else {
                     EncryptedFile.rememberedPassword = password
                     FileJobService.encrypt(
-                        makePathListForJob(files), password, decrypt, requireContext()
+                        makePathListForJob(files), password, decrypt,
+                        randomNameCheck.isChecked && !decrypt, requireContext()
                     )
                     viewModel.selectFiles(files, false)
                     dialog.dismiss()
@@ -1122,7 +1127,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                             onWrong()
                         } else {
                             EncryptedFile.rememberedPassword = password
-                            val originalName = path.fileName.toString()
+                            val originalName = key.originalName ?: path.fileName.toString()
                                 .dropLast(EncryptedFile.EXTENSION.length)
                             val mimeType = MimeType.guessFromPath(originalName)
                             val uri = HttpStreamServer.uriFor(path, key, originalName)
