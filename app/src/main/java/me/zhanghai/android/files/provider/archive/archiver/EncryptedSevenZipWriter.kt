@@ -106,16 +106,15 @@ object EncryptedSevenZipWriter {
         try {
             outArchive = SevenZip.openOutArchive7z()
             val headerEncrypted = password != null && encryptHeader
-            // setSolid(false) makes 7-Zip-JBinding drop the properties set before it (the level,
-            // header encryption), so it must come first; with header encryption the archive is
-            // always left solid.
-            if (!headerEncrypted && !solid) {
-                outArchive.setSolid(false)
-            }
+            // 7-Zip-JBinding ignores setLevel() once setSolid(false) has been called (known
+            // upstream bug), so the non-solid mode is done with one file per solid block instead.
             if (headerEncrypted) {
                 outArchive.setHeaderEncryption(true)
             }
             outArchive.setLevel(levelMap[compressionLevel.coerceIn(0, levelMap.size - 1)])
+            if (!headerEncrypted && !solid) {
+                outArchive.setSolidFiles(1)
+            }
             outArchive.createArchive(outStream, items.size, callback)
         } catch (e: SevenZipException) {
             if (interrupted || Thread.currentThread().isInterrupted) {
