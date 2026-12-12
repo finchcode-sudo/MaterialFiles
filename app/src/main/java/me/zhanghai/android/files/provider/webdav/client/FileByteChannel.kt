@@ -12,6 +12,7 @@ import me.zhanghai.android.files.provider.common.AbstractFileByteChannel
 import me.zhanghai.android.files.provider.common.EMPTY
 import me.zhanghai.android.files.provider.common.readFully
 import okhttp3.RequestBody.Companion.toRequestBody
+import me.zhanghai.android.files.util.DebugLog
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -30,21 +31,36 @@ class FileByteChannel(
 
     @Throws(IOException::class)
     override fun onRead(position: Long, size: Int): ByteBuffer {
-        val inputStream = try {
-            resource.getRangeCompat("*/*", position, size, null)
-        } catch (e: HttpException) {
-            if (e.code == HTTP_RANGE_NOT_SATISFIABLE) {
-                // We were reading at/past end of file
-                return ByteBuffer::class.EMPTY
+        val startMillis = System.currentTimeMillis()
+        DebugLog.log("webdav read start pos=$position size=$size ${resource.location}")
+        try {
+            val inputStream = try {
+                resource.getRangeCompat("*/*", position, size, null)
+            } catch (e: HttpException) {
+                if (e.code == HTTP_RANGE_NOT_SATISFIABLE) {
+                    // We were reading at/past end of file
+                    DebugLog.log("webdav read 416 at pos=$position")
+                    return ByteBuffer::class.EMPTY
+                }
+                throw e
             }
+            val destination = ByteBuffer.allocate(size)
+            val limit = inputStream.use {
+                it.readFully(destination.array(), destination.arrayOffset(), size)
+            }
+            destination.limit(limit)
+            DebugLog.log(
+                "webdav read done pos=$position got=$limit in " +
+                    "${System.currentTimeMillis() - startMillis}ms"
+            )
+            return destination
+        } catch (e: Throwable) {
+            DebugLog.log(
+                "webdav read FAIL pos=$position after ${System.currentTimeMillis() - startMillis}ms",
+                e
+            )
             throw e
         }
-        val destination = ByteBuffer.allocate(size)
-        val limit = inputStream.use {
-            it.readFully(destination.array(), destination.arrayOffset(), size)
-        }
-        destination.limit(limit)
-        return destination
     }
 
     @Throws(IOException::class)
@@ -85,11 +101,13 @@ class FileByteChannel(
     @Throws(IOException::class)
     override fun onSize(): Long {
         cachedSize?.let { return it }
+        DebugLog.log("webdav size query ${resource.location}")
         val getContentLength =
             Client.findProperties(resource, GetContentLength.NAME)[GetContentLength::class.java]
                 ?: throw IOException("Missing GetContentLength")
         val size = getContentLength.contentLength ?: throw IOException("Invalid GetContentLength")
         cachedSize = size
+        DebugLog.log("webdav size=$size")
         return size
     }
 

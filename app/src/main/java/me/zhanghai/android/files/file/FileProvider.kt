@@ -260,6 +260,7 @@ class FileProvider : ContentProvider() {
 
         @Throws(ErrnoException::class)
         override fun onGetSize(): Long {
+            me.zhanghai.android.files.util.DebugLog.log("proxyfd onGetSize")
             ensureNotReleased()
             return try {
                 channel.size()
@@ -270,6 +271,7 @@ class FileProvider : ContentProvider() {
 
         @Throws(ErrnoException::class)
         override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
+            me.zhanghai.android.files.util.DebugLog.log("proxyfd onRead offset=$offset size=$size")
             ensureNotReleased()
             if (this.offset != offset) {
                 try {
