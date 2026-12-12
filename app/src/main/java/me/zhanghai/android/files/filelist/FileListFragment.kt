@@ -1107,6 +1107,53 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         dialog.show()
     }
 
+    /** Non-media files: decrypt into a private cache file, then open it normally. */
+    private fun decryptToCacheAndOpen(
+        path: java8.nio.file.Path, key: EncryptedFile.Key, originalName: String, mimeType: MimeType
+    ) {
+        val context = requireContext().applicationContext
+        Thread {
+            try {
+                val dir = java.io.File(context.cacheDir, "enc_open")
+                dir.deleteRecursively()
+                dir.mkdirs()
+                val safeName = originalName.replace('/', '_').ifBlank { "file" }
+                val outFile = java.io.File(dir, safeName)
+                val input = path.newByteChannel(java8.nio.file.StandardOpenOption.READ)
+                try {
+                    input.position(key.dataOffset)
+                    val cipher = EncryptedFile.cipherAt(key, 0)
+                    java.io.FileOutputStream(outFile).use { output ->
+                        val buffer = java.nio.ByteBuffer.allocate(256 * 1024)
+                        while (true) {
+                            buffer.clear()
+                            val read = input.read(buffer)
+                            if (read == -1) {
+                                break
+                            }
+                            val bytes = cipher.update(buffer.array(), 0, read)
+                            if (bytes != null) {
+                                output.write(bytes)
+                            }
+                        }
+                    }
+                } finally {
+                    try {
+                        input.close()
+                    } catch (ignored: java.io.IOException) {
+                    }
+                }
+                val outPath = Paths.get(outFile.path)
+                view?.post {
+                    startActivitySafe(outPath.fileProviderUri.createViewIntent(mimeType))
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                view?.post { showToast(e.toString()) }
+            }
+        }.start()
+    }
+
     /** Plays/opens an encrypted file by decrypting it on the fly through the local server. */
     private fun openEncryptedFile(file: FileItem) {
         val path = file.path
@@ -1130,9 +1177,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                             val originalName = key.originalName ?: path.fileName.toString()
                                 .dropLast(EncryptedFile.EXTENSION.length)
                             val mimeType = MimeType.guessFromPath(originalName)
-                            val uri = HttpStreamServer.uriFor(path, key, originalName)
-                            if (uri != null) {
-                                startActivitySafe(uri.createViewIntent(mimeType))
+                            val type = mimeType.value
+                            if (type.startsWith("video/") || type.startsWith("audio/")) {
+                                val uri = HttpStreamServer.uriFor(path, key, originalName)
+                                if (uri != null) {
+                                    startActivitySafe(uri.createViewIntent(mimeType))
+                                }
+                            } else {
+                                decryptToCacheAndOpen(path, key, originalName, mimeType)
                             }
                         }
                     }
