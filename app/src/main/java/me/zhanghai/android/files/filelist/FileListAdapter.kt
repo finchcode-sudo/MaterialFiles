@@ -328,7 +328,10 @@ class FileListAdapter(
             if (isDirectory) {
                 val countFormat = R.string.file_item_directory_count_format
                 val modifiedMillis = attributes.lastModifiedTime().toMillis()
-                val cached = directoryItemCounts[path]?.takeIf { it.first == modifiedMillis }?.second
+                val cached = directoryItemCounts[path]?.takeIf {
+                    it.first == modifiedMillis &&
+                        System.currentTimeMillis() - (directoryInfoTimes[path] ?: 0L) < 30_000L
+                }?.second
                 descriptionText.tag = path
                 val fullDate = java.text.SimpleDateFormat(
                     "yyyy年M月d日  HH:mm", java.util.Locale.getDefault()
@@ -375,6 +378,7 @@ class FileListAdapter(
                                 }
                                 val info = count to size
                                 directoryItemCounts[path] = modifiedMillis to info
+                                directoryInfoTimes[path] = System.currentTimeMillis()
                                 descriptionText.post {
                                     if (descriptionText.tag == path) {
                                         descriptionText.text = describe(info)
@@ -477,6 +481,8 @@ class FileListAdapter(
         // Directory path -> (modification time, item count); a changed mtime invalidates it.
         private val directoryItemCounts =
             java.util.concurrent.ConcurrentHashMap<Path, Pair<Long, Pair<Int, Long>>>()
+        // A folder's mtime does not change when a file inside it grows, so cached sizes expire.
+        private val directoryInfoTimes = java.util.concurrent.ConcurrentHashMap<Path, Long>()
         private val directoryCountExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
 
         private val CALLBACK = object : DiffUtil.ItemCallback<FileItem>() {
