@@ -45,6 +45,12 @@ object EncryptedSevenZipWriter {
         onFileFinished: (Item) -> Unit,
         onBytes: (Int) -> Unit
     ) {
+        if (password == null && !solid) {
+            // 7-Zip-JBinding ignores the compression level for non-solid archives, so these go
+            // through commons-compress, which honors it.
+            writeNonSolid(channel, items, compressionLevel, onFileStarted, onFileFinished, onBytes)
+            return
+        }
         var interrupted = false
         var currentStream: ItemInStream? = null
         val baseCallback = object : IOutCreateCallback<IOutItem7z> {
@@ -128,6 +134,87 @@ object EncryptedSevenZipWriter {
             } catch (ignored: IOException) {
             }
         }
+    }
+
+    @Throws(IOException::class)
+    private fun writeNonSolid(
+        channel: SeekableByteChannel,
+        items: List<Item>,
+        compressionLevel: Int,
+        onFileStarted: (Item) -> Unit,
+        onFileFinished: (Item) -> Unit,
+        onBytes: (Int) -> Unit
+    ) {
+        val level = levelMap[compressionLevel.coerceIn(0, levelMap.size - 1)]
+        val method = if (level == 0) {
+            org.apache.commons.compress.archivers.sevenz.SevenZMethodConfiguration(
+                org.apache.commons.compress.archivers.sevenz.SevenZMethod.COPY
+            )
+        } else {
+            val options = org.tukaani.xz.LZMA2Options(level)
+            // Keep the encoder's memory use reasonable on phones.
+            if (options.dictSize > 16 * 1024 * 1024) {
+                options.dictSize = 16 * 1024 * 1024
+            }
+            org.apache.commons.compress.archivers.sevenz.SevenZMethodConfiguration(
+                org.apache.commons.compress.archivers.sevenz.SevenZMethod.LZMA2, options
+            )
+        }
+        val output = org.apache.commons.compress.archivers.sevenz.SevenZOutputFile(
+            object : java.nio.channels.SeekableByteChannel {
+                override fun read(dst: ByteBuffer): Int = channel.read(dst)
+                override fun write(src: ByteBuffer): Int = channel.write(src)
+                override fun position(): Long = channel.position()
+                override fun position(newPosition: Long): java.nio.channels.SeekableByteChannel =
+                    apply { channel.position(newPosition) }
+                override fun size(): Long = channel.size()
+                override fun truncate(size: Long): java.nio.channels.SeekableByteChannel =
+                    apply { channel.truncate(size) }
+                override fun isOpen(): Boolean = channel.isOpen
+                // The channel is owned and closed by the caller.
+                override fun close() {}
+            }
+        )
+        output.setContentMethods(listOf(method))
+        val buffer = ByteArray(64 * 1024)
+        for (item in items) {
+            if (Thread.currentThread().isInterrupted) {
+                throw InterruptedIOException()
+            }
+            onFileStarted(item)
+            val entry = org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry()
+            entry.name = item.name
+            entry.isDirectory = item.isDirectory
+            try {
+                val millis = java8.nio.file.Files.readAttributes(
+                    item.file, java8.nio.file.attribute.BasicFileAttributes::class.java
+                ).lastModifiedTime().toMillis()
+                entry.lastModifiedDate = java.util.Date(millis)
+            } catch (ignored: IOException) {
+            }
+            if (!item.isDirectory) {
+                entry.size = item.size
+            }
+            output.putArchiveEntry(entry)
+            if (!item.isDirectory) {
+                item.file.newInputStream().use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) {
+                            break
+                        }
+                        output.write(buffer, 0, read)
+                        onBytes(read)
+                        if (Thread.currentThread().isInterrupted) {
+                            throw InterruptedIOException()
+                        }
+                    }
+                }
+            }
+            output.closeArchiveEntry()
+            onFileFinished(item)
+        }
+        output.finish()
     }
 
     private class ItemInStream(
