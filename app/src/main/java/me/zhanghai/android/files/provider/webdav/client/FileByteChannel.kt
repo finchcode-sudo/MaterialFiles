@@ -35,7 +35,7 @@ class FileByteChannel(
         DebugLog.log("webdav read start pos=$position size=$size ${resource.location}")
         try {
             val inputStream = try {
-                resource.getRangeCompat("*/*", position, size, null)
+                resource.getRangeCompat("*/*", position, size, null) { cachedSize = it }
             } catch (e: HttpException) {
                 if (e.code == HTTP_RANGE_NOT_SATISFIABLE) {
                     // We were reading at/past end of file
@@ -102,13 +102,18 @@ class FileByteChannel(
     override fun onSize(): Long {
         cachedSize?.let { return it }
         DebugLog.log("webdav size query ${resource.location}")
-        val getContentLength =
-            Client.findProperties(resource, GetContentLength.NAME)[GetContentLength::class.java]
-                ?: throw IOException("Missing GetContentLength")
-        val size = getContentLength.contentLength ?: throw IOException("Invalid GetContentLength")
-        cachedSize = size
-        DebugLog.log("webdav size=$size")
-        return size
+        try {
+            val getContentLength =
+                Client.findProperties(resource, GetContentLength.NAME)[GetContentLength::class.java]
+                    ?: throw IOException("Missing GetContentLength")
+            val size = getContentLength.contentLength ?: throw IOException("Invalid GetContentLength")
+            cachedSize = size
+            DebugLog.log("webdav size=$size")
+            return size
+        } catch (e: Throwable) {
+            DebugLog.log("webdav size FAIL", e)
+            throw e
+        }
     }
 
     @Throws(IOException::class)

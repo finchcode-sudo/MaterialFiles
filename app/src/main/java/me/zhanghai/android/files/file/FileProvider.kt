@@ -263,8 +263,11 @@ class FileProvider : ContentProvider() {
             me.zhanghai.android.files.util.DebugLog.log("proxyfd onGetSize")
             ensureNotReleased()
             return try {
-                channel.size()
+                channel.size().also {
+                    me.zhanghai.android.files.util.DebugLog.log("proxyfd onGetSize -> $it")
+                }
             } catch (e: IOException) {
+                me.zhanghai.android.files.util.DebugLog.log("proxyfd onGetSize FAIL", e)
                 throw e.toErrnoException()
             }
         }
@@ -288,6 +291,7 @@ class FileProvider : ContentProvider() {
                 val channelSize = try {
                     channel.read(buffer)
                 } catch (e: IOException) {
+                    me.zhanghai.android.files.util.DebugLog.log("proxyfd onRead FAIL", e)
                     throw e.toErrnoException()
                 }
                 if (channelSize == -1) {
@@ -295,6 +299,9 @@ class FileProvider : ContentProvider() {
                 }
                 this.offset += channelSize
             }
+            me.zhanghai.android.files.util.DebugLog.log(
+                "proxyfd onRead offset=$offset -> ${(this.offset - offset).toInt()}"
+            )
             return (this.offset - offset).toInt()
         }
 

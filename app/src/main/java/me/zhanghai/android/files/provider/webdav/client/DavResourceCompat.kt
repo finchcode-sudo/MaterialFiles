@@ -39,7 +39,8 @@ fun DavResource.getRangeCompat(
     accept: String,
     offset: Long,
     size: Int,
-    headers: Headers?
+    headers: Headers?,
+    onTotalSize: ((Long) -> Unit)? = null
 ): InputStream =
     followRedirects {
         val request = Request.Builder().get().url(location)
@@ -55,6 +56,10 @@ fun DavResource.getRangeCompat(
         .let {
             val stream = it.body!!.byteStream()
             if (it.code == HttpURLConnection.HTTP_PARTIAL) {
+                // "bytes 0-1023/2369567213": remember the total size, because after a redirect
+                // this resource points at a download URL that no longer answers PROPFIND.
+                it.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                    ?.let { total -> onTotalSize?.invoke(total) }
                 stream
             } else if (it.code == HttpURLConnection.HTTP_OK) {
                 // Some servers (e.g. cloud-drive gateways) ignore Range and send the whole file
