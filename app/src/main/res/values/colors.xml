@@ -43,4 +43,10 @@
     <color name="file_icon_red">#EA4335</color>
     <color name="file_icon_deep_red">#DB4437</color>
     <color name="file_icon_yellow">#F4B400</color>
+    <color name="file_icon_amber">#FFA000</color>
+    <color name="file_icon_teal">#00897B</color>
+    <color name="file_icon_brown">#8D6E63</color>
+    <color name="file_icon_pink">#EC407A</color>
+    <color name="file_icon_indigo">#5C6BC0</color>
+    <color name="file_icon_android">#3DDC84</color>
 </resources>

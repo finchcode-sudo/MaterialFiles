@@ -29,4 +29,10 @@
     <color name="file_icon_red">#F28B82</color>
     <color name="file_icon_deep_red">#E8877F</color>
     <color name="file_icon_yellow">#F8CF5C</color>
+    <color name="file_icon_amber">#FFCA28</color>
+    <color name="file_icon_teal">#4DB6AC</color>
+    <color name="file_icon_brown">#BCAAA4</color>
+    <color name="file_icon_pink">#F48FB1</color>
+    <color name="file_icon_indigo">#9FA8DA</color>
+    <color name="file_icon_android">#3DDC84</color>
 </resources>
