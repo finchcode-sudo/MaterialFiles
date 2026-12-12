@@ -19,12 +19,18 @@ import java.util.concurrent.ConcurrentHashMap
  * instead of a proxied file descriptor.
  */
 object HttpStreamServer {
+    private class Entry(val path: Path, val key: EncryptedFile.Key?, val displayName: String?)
+
     private val tokensByPath = ConcurrentHashMap<Path, String>()
-    private val pathsByToken = ConcurrentHashMap<String, Path>()
+    private val entriesByToken = ConcurrentHashMap<String, Entry>()
     private var server: Server? = null
 
     @Synchronized
-    fun uriFor(path: Path): Uri? {
+    fun uriFor(
+        path: Path,
+        key: EncryptedFile.Key? = null,
+        displayName: String? = null
+    ): Uri? {
         val server = server ?: try {
             Server().also {
                 it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
@@ -33,31 +39,41 @@ object HttpStreamServer {
         } catch (t: Throwable) {
             return null
         }
-        val token = tokensByPath.getOrPut(path) {
-            UUID.randomUUID().toString().replace("-", "").also { pathsByToken[it] = path }
+        val token = if (key != null) {
+            UUID.randomUUID().toString().replace("-", "")
+                .also { entriesByToken[it] = Entry(path, key, displayName) }
+        } else {
+            tokensByPath.getOrPut(path) {
+                UUID.randomUUID().toString().replace("-", "")
+                    .also { entriesByToken[it] = Entry(path, null, null) }
+            }
         }
-        val name = path.fileName?.toString() ?: "file"
+        val name = displayName ?: path.fileName?.toString() ?: "file"
         return Uri.parse("http://127.0.0.1:${server.listeningPort}/$token/${Uri.encode(name)}")
     }
 
     private class Server : NanoHTTPD("127.0.0.1", 0) {
         override fun serve(session: IHTTPSession): Response {
             val token = session.uri.trimStart('/').substringBefore('/')
-            val path = pathsByToken[token]
+            val entry = entriesByToken[token]
                 ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "")
             return try {
-                respond(session, path)
+                respond(session, entry)
             } catch (t: Throwable) {
                 newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "")
             }
         }
 
-        private fun respond(session: IHTTPSession, path: Path): Response {
+        private fun respond(session: IHTTPSession, entry: Entry): Response {
+            val path = entry.path
+            val key = entry.key
+            val headerSize = if (key != null) EncryptedFile.HEADER_SIZE.toLong() else 0L
             val channel = path.newByteChannel(StandardOpenOption.READ)
             var keepOpen = false
             try {
-                val size = channel.size()
-                val extension = path.fileName?.toString()?.substringAfterLast('.', "")
+                val size = (channel.size() - headerSize).coerceAtLeast(0)
+                val extension = (entry.displayName ?: path.fileName?.toString())
+                    ?.substringAfterLast('.', "")
                     ?.lowercase().orEmpty()
                 val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
                     ?: "application/octet-stream"
@@ -92,7 +108,7 @@ object HttpStreamServer {
                 } else {
                     keepOpen = true
                     newFixedLengthResponse(
-                        status, mimeType, ChannelInputStream(channel, start, length), length
+                        status, mimeType, ChannelInputStream(channel, start, length, headerSize, key), length
                     )
                 }
                 response.addHeader("Accept-Ranges", "bytes")
@@ -114,10 +130,14 @@ object HttpStreamServer {
     private class ChannelInputStream(
         private val channel: SeekableByteChannel,
         start: Long,
-        private var remaining: Long
+        private var remaining: Long,
+        headerSize: Long,
+        key: EncryptedFile.Key?
     ) : InputStream() {
+        private val cipher = key?.let { EncryptedFile.cipherAt(it, start) }
+
         init {
-            channel.position(start)
+            channel.position(headerSize + start)
         }
 
         override fun read(): Int {
@@ -133,6 +153,7 @@ object HttpStreamServer {
             if (read <= 0) {
                 return -1
             }
+            cipher?.update(bytes, offset, read, bytes, offset)
             remaining -= read
             return read
         }

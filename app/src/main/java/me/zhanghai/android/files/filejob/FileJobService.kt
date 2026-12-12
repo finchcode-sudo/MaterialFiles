@@ -163,6 +163,10 @@ class FileJobService : Service() {
             )
         }
 
+        fun encrypt(sources: List<Path>, password: String, decrypt: Boolean, context: Context) {
+            startJob(EncryptFileJob(sources, password, decrypt), context)
+        }
+
         fun copy(sources: List<Path>, targetDirectory: Path, context: Context) {
             startJob(CopyFileJob(sources, targetDirectory), context)
         }

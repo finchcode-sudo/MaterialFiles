@@ -2594,3 +2594,132 @@ private fun FileJob.deleteRecursively(
     delete(path, transferInfo, actionAllInfo)
     throwIfInterrupted()
 }
+
+class EncryptFileJob(
+    private val sources: List<Path>,
+    private val password: String,
+    private val decrypt: Boolean
+) : FileJob() {
+    @Throws(IOException::class)
+    override fun run() {
+        val files = sources.filter { !Files.isDirectory(it) }
+        if (files.isEmpty()) {
+            throw IOException("Folders can't be encrypted, please select files")
+        }
+        val scanInfo = scan(files, R.plurals.file_job_encrypt_scan_notification_title_format)
+        val transferInfo = TransferInfo(scanInfo, null)
+        for (file in files) {
+            val name = file.fileName.toString()
+            val targetName = if (decrypt) {
+                if (!me.zhanghai.android.files.file.EncryptedFile.isEncryptedName(name)) {
+                    throw IOException("Not an encrypted file: $name")
+                }
+                name.dropLast(me.zhanghai.android.files.file.EncryptedFile.EXTENSION.length)
+            } else {
+                name + me.zhanghai.android.files.file.EncryptedFile.EXTENSION
+            }
+            val target = file.resolveSibling(targetName)
+            processFile(file, target, transferInfo)
+            transferInfo.incrementTransferredFileCount()
+            throwIfInterrupted()
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun processFile(
+        source: Path,
+        target: Path,
+        transferInfo: TransferInfo
+    ) {
+        val input = source.newByteChannel(StandardOpenOption.READ)
+        var output: java8.nio.channels.SeekableByteChannel? = null
+        var succeeded = false
+        try {
+            val encryptedFile = me.zhanghai.android.files.file.EncryptedFile
+            val cipher: javax.crypto.Cipher
+            if (decrypt) {
+                val key = encryptedFile.readKey(input, password)
+                    ?: throw IOException("Wrong password")
+                input.position(encryptedFile.HEADER_SIZE.toLong())
+                cipher = encryptedFile.cipherAt(key, 0)
+                output = target.newByteChannel(
+                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
+                )
+            } else {
+                val (header, key) = encryptedFile.newHeader(password)
+                cipher = encryptedFile.cipherAt(key, 0)
+                output = target.newByteChannel(
+                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
+                )
+                writeFully(output, java.nio.ByteBuffer.wrap(header))
+            }
+            val buffer = java.nio.ByteBuffer.allocate(256 * 1024)
+            while (true) {
+                buffer.clear()
+                val read = input.read(buffer)
+                if (read == -1) {
+                    break
+                }
+                val bytes = cipher.update(buffer.array(), 0, read)
+                if (bytes != null && bytes.isNotEmpty()) {
+                    writeFully(output, java.nio.ByteBuffer.wrap(bytes))
+                }
+                transferInfo.addToTransferredSize(read.toLong())
+                postEncryptNotification(transferInfo, source)
+                throwIfInterrupted()
+            }
+            succeeded = true
+        } finally {
+            try {
+                input.close()
+            } catch (ignored: IOException) {
+            }
+            try {
+                output?.close()
+            } catch (ignored: IOException) {
+            }
+            if (!succeeded && output != null) {
+                try {
+                    Files.deleteIfExists(target)
+                } catch (ignored: IOException) {
+                }
+            }
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun writeFully(channel: java8.nio.channels.SeekableByteChannel, buffer: java.nio.ByteBuffer) {
+        while (buffer.hasRemaining()) {
+            channel.write(buffer)
+        }
+    }
+
+    private fun postEncryptNotification(transferInfo: TransferInfo, currentFile: Path) {
+        if (!transferInfo.shouldPostNotification()) {
+            return
+        }
+        val title = getString(
+            if (decrypt) {
+                R.string.file_job_decrypt_notification_title_format
+            } else {
+                R.string.file_job_encrypt_notification_title_format
+            },
+            getFileName(currentFile)
+        )
+        val size = transferInfo.size
+        val transferredSize = transferInfo.transferredSize
+        val sizeString = size.asFileSize().formatHumanReadable(service)
+        val transferredSizeString = transferredSize.asFileSize().formatHumanReadable(service)
+        val text = getString(
+            R.string.file_job_transfer_size_notification_text_one_format, transferredSizeString,
+            sizeString
+        )
+        var maxLong = size
+        var progressLong = transferredSize
+        while (maxLong > Int.MAX_VALUE) {
+            maxLong /= 2
+            progressLong /= 2
+        }
+        postNotification(title, text, null, null, maxLong.toInt(), progressLong.toInt(), false, true)
+    }
+}

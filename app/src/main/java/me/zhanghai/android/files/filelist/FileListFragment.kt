@@ -70,6 +70,10 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.extension
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.provider.common.newByteChannel
+import me.zhanghai.android.files.file.guessFromPath
+import me.zhanghai.android.files.file.HttpStreamServer
+import me.zhanghai.android.files.file.EncryptedFile
 import me.zhanghai.android.files.file.viewUri
 import me.zhanghai.android.files.file.isApk
 import me.zhanghai.android.files.file.isImage
@@ -930,6 +934,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             menu.findItem(R.id.action_extract).isVisible = areAllFilesArchiveFiles
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
+            val areAllFilesEncrypted =
+                files.all { EncryptedFile.isEncryptedName(it.path.fileName.toString()) }
+            val isAnyFileEncrypted =
+                files.any { EncryptedFile.isEncryptedName(it.path.fileName.toString()) }
+            menu.findItem(R.id.action_encrypt).isVisible = !isCurrentPathReadOnly &&
+                !isAnyFileEncrypted && files.none { it.attributes.isDirectory }
+            menu.findItem(R.id.action_decrypt).isVisible =
+                !isCurrentPathReadOnly && areAllFilesEncrypted
         }
         if (!overlayActionMode.isActive) {
             binding.appBarLayout.setExpanded(true)
@@ -977,6 +989,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
             R.id.action_archive -> {
                 showCreateArchiveDialog(viewModel.selectedFiles)
+                true
+            }
+            R.id.action_encrypt -> {
+                showEncryptDialog(viewModel.selectedFiles, false)
+                true
+            }
+            R.id.action_decrypt -> {
+                showEncryptDialog(viewModel.selectedFiles, true)
                 true
             }
             R.id.action_share -> {
@@ -1031,6 +1051,125 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private fun extractFiles(files: FileItemSet) {
         copyFiles(files.mapTo(fileItemSetOf()) { it.createDummyArchiveRoot() })
         viewModel.selectFiles(files, false)
+    }
+
+    private fun passwordField(hint: Int): android.widget.EditText =
+        android.widget.EditText(requireContext()).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setHint(hint)
+        }
+
+    private fun showEncryptDialog(files: FileItemSet, decrypt: Boolean) {
+        val context = requireContext()
+        val passwordEdit = passwordField(R.string.file_encrypt_password_hint)
+        val confirmEdit = passwordField(R.string.file_encrypt_password_confirm_hint)
+        val layout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding / 2, padding, 0)
+            addView(passwordEdit)
+            if (!decrypt) {
+                addView(confirmEdit)
+            }
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+            .setTitle(
+                if (decrypt) R.string.file_decrypt_password_title
+                else R.string.file_encrypt_password_title
+            )
+            .setView(layout)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val password = passwordEdit.text.toString()
+                if (password.isEmpty()) {
+                    passwordEdit.error = getString(R.string.file_encrypt_password_hint)
+                } else if (!decrypt && password != confirmEdit.text.toString()) {
+                    confirmEdit.error = getString(R.string.file_encrypt_password_mismatch)
+                } else {
+                    EncryptedFile.rememberedPassword = password
+                    FileJobService.encrypt(
+                        makePathListForJob(files), password, decrypt, requireContext()
+                    )
+                    viewModel.selectFiles(files, false)
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    /** Plays/opens an encrypted file by decrypting it on the fly through the local server. */
+    private fun openEncryptedFile(file: FileItem) {
+        val path = file.path
+        fun tryPassword(password: String, onWrong: () -> Unit) {
+            Thread {
+                try {
+                    val channel = path.newByteChannel(java8.nio.file.StandardOpenOption.READ)
+                    val key = try {
+                        EncryptedFile.readKey(channel, password)
+                    } finally {
+                        try {
+                            channel.close()
+                        } catch (ignored: java.io.IOException) {
+                        }
+                    }
+                    view?.post {
+                        if (key == null) {
+                            onWrong()
+                        } else {
+                            EncryptedFile.rememberedPassword = password
+                            val originalName = path.fileName.toString()
+                                .dropLast(EncryptedFile.EXTENSION.length)
+                            val mimeType = MimeType.guessFromPath(originalName)
+                            val uri = HttpStreamServer.uriFor(path, key, originalName)
+                            if (uri != null) {
+                                startActivitySafe(uri.createViewIntent(mimeType))
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    view?.post { showToast(e.toString()) }
+                }
+            }.start()
+        }
+        fun askPassword() {
+            val passwordEdit = passwordField(R.string.file_encrypt_password_hint)
+            val layout = android.widget.FrameLayout(requireContext()).apply {
+                val padding = (24 * resources.displayMetrics.density).toInt()
+                setPadding(padding, padding / 2, padding, 0)
+                addView(passwordEdit)
+            }
+            val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.file_decrypt_password_title)
+                .setView(layout)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                    val password = passwordEdit.text.toString()
+                    if (password.isNotEmpty()) {
+                        tryPassword(password) {
+                            passwordEdit.error = getString(R.string.file_encrypt_password_wrong)
+                        }
+                        dialog.dismiss()
+                    }
+                }
+            }
+            dialog.show()
+        }
+        val remembered = EncryptedFile.rememberedPassword
+        if (remembered != null) {
+            // Try the last used password first; ask only if it does not fit this file.
+            tryPassword(remembered) { askPassword() }
+        } else {
+            askPassword()
+        }
     }
 
     private fun showCreateArchiveDialog(files: FileItemSet) {
@@ -1251,6 +1390,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     PickOptions.Mode.OPEN_DIRECTORY -> {}
                 }
             }
+            return
+        }
+        if (!file.path.isArchivePath &&
+            EncryptedFile.isEncryptedName(file.path.fileName.toString())) {
+            openEncryptedFile(file)
             return
         }
         if (file.mimeType.isApk) {

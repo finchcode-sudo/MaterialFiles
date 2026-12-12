@@ -832,4 +832,19 @@
     <string name="file_create_archive_header_encryption_7z_only">Encrypting file names is only supported for 7Z</string>
     <string name="file_create_archive_solid">7z solid mode</string>
     <string name="file_item_directory_count_format">%1$d items</string>
+    <plurals name="file_job_encrypt_scan_notification_title_format">
+        <item quantity="one">Preparing to encrypt %1$,d file (%2$s)</item>
+        <item quantity="other">Preparing to encrypt %1$,d files (%2$s)</item>
+    </plurals>
+    <string name="file_job_encrypt_notification_title_format">Encrypting “%1$s”</string>
+    <string name="file_job_decrypt_notification_title_format">Decrypting “%1$s”</string>
+    <string name="file_list_select_action_encrypt">Encrypt</string>
+    <string name="file_list_select_action_decrypt">Decrypt</string>
+    <string name="file_encrypt_password_title">Set password</string>
+    <string name="file_decrypt_password_title">Enter password</string>
+    <string name="file_encrypt_password_hint">Password</string>
+    <string name="file_encrypt_password_confirm_hint">Confirm password</string>
+    <string name="file_encrypt_password_mismatch">Passwords do not match</string>
+    <string name="file_encrypt_password_wrong">Wrong password</string>
+    <string name="file_encrypt_folders_unsupported">Folders can\'t be encrypted</string>
 </resources>
