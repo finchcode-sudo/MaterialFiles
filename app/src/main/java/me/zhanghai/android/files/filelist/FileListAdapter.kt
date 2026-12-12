@@ -40,6 +40,7 @@ import me.zhanghai.android.files.ui.CheckableItemBackground
 import me.zhanghai.android.files.util.isMaterial3Theme
 import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.files.provider.linux.isLinuxPath
 import java.util.Locale
 
 class FileListAdapter(
@@ -318,15 +319,46 @@ class FileListAdapter(
             }
         }
         holder.nameText.text = file.name
-        holder.descriptionText?.text = if (isDirectory) {
-            null
-        } else {
-            val context = holder.descriptionText!!.context
+        holder.descriptionText?.let { descriptionText ->
+            val context = descriptionText.context
             val lastModificationTime = attributes.lastModifiedTime().toInstant()
                 .formatShort(context)
-            val size = attributes.fileSize.formatHumanReadable(context)
             val descriptionSeparator = context.getString(R.string.file_item_description_separator)
-            listOf(lastModificationTime, size).joinToString(descriptionSeparator)
+            if (isDirectory) {
+                val countFormat = R.string.file_item_directory_count_format
+                val modifiedMillis = attributes.lastModifiedTime().toMillis()
+                val cached = directoryItemCounts[path]?.takeIf { it.first == modifiedMillis }?.second
+                descriptionText.tag = path
+                if (cached != null) {
+                    descriptionText.text = listOf(
+                        context.getString(countFormat, cached), lastModificationTime
+                    ).joinToString(descriptionSeparator)
+                } else {
+                    descriptionText.text = lastModificationTime
+                    if (path.isLinuxPath) {
+                        val pathString = path.toString()
+                        directoryCountExecutor.execute {
+                            val count = java.io.File(pathString).list()?.size
+                            if (count != null) {
+                                directoryItemCounts[path] = modifiedMillis to count
+                                descriptionText.post {
+                                    if (descriptionText.tag == path) {
+                                        descriptionText.text = listOf(
+                                            context.getString(countFormat, count),
+                                            lastModificationTime
+                                        ).joinToString(descriptionSeparator)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                descriptionText.tag = null
+                val size = attributes.fileSize.formatHumanReadable(context)
+                descriptionText.text =
+                    listOf(lastModificationTime, size).joinToString(descriptionSeparator)
+            }
         }
         val isArchivePath = path.isArchivePath
         menu.findItem(R.id.action_copy)
@@ -407,6 +439,11 @@ class FileListAdapter(
 
     companion object {
         private val PAYLOAD_STATE_CHANGED = Any()
+
+        // Directory path -> (modification time, item count); a changed mtime invalidates it.
+        private val directoryItemCounts =
+            java.util.concurrent.ConcurrentHashMap<Path, Pair<Long, Int>>()
+        private val directoryCountExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
 
         private val CALLBACK = object : DiffUtil.ItemCallback<FileItem>() {
             override fun areItemsTheSame(oldItem: FileItem, newItem: FileItem): Boolean =

@@ -831,4 +831,5 @@
     <string name="file_item_action_move_to">Move to</string>
     <string name="file_create_archive_header_encryption_7z_only">Encrypting file names is only supported for 7Z</string>
     <string name="file_create_archive_solid">7z solid mode</string>
+    <string name="file_item_directory_count_format">%1$d items</string>
 </resources>
