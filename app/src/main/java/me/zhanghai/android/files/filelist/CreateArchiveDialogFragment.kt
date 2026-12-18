@@ -71,6 +71,13 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
     private lateinit var passwordLayout: com.google.android.material.textfield.TextInputLayout
     private lateinit var passwordEdit: android.widget.EditText
     private lateinit var splitAuto: MaterialAutoCompleteTextView
+    private lateinit var compressionLayout: com.google.android.material.textfield.TextInputLayout
+    private lateinit var encryptionLayout: com.google.android.material.textfield.TextInputLayout
+    private lateinit var moreButton: android.view.View
+
+    // The user's own compression choice. Plain TAR locks the field to "不压缩", and this keeps
+    // the choice so it comes back (and is what gets saved) when switching to another format.
+    private var lastCompression = "快速"
 
     // 7z solid mode, toggled from the overflow menu in the dialog title. libarchive always writes
     // solid 7z, so turning it off makes the job use 7-Zip-JBinding.
@@ -81,7 +88,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         val titleView = context.layoutInflater.inflate(
             R.layout.dialog_create_archive_title, null, false
         )
-        titleView.findViewById<android.view.View>(R.id.moreButton).setOnClickListener { anchor ->
+        moreButton = titleView.findViewById(R.id.moreButton)
+        moreButton.setOnClickListener { anchor ->
             val menu = android.widget.PopupMenu(context, anchor)
             menu.menu.add(R.string.file_create_archive_solid).apply {
                 isCheckable = true
@@ -105,7 +113,9 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         nameEdit = root.findViewById(R.id.nameEditText)
         formatAuto = root.findViewById(R.id.formatAutoComplete)
         compressionAuto = root.findViewById(R.id.compressionMethodAutoComplete)
+        compressionLayout = root.findViewById(R.id.compressionMethodDropdown)
         encryptionAuto = root.findViewById(R.id.encryptionAutoComplete)
+        encryptionLayout = root.findViewById(R.id.encryptionDropdown)
         passwordLayout = root.findViewById(R.id.passwordLayout)
         passwordEdit = root.findViewById(R.id.passwordEditText)
         splitAuto = root.findViewById(R.id.splitAutoComplete)
@@ -146,11 +156,13 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         compressionAuto.setAdapter(
             ArrayAdapter(context, android.R.layout.simple_list_item_1, compressionOptions)
         )
-        compressionAuto.setText(
+        lastCompression =
             preferences.getString(KEY_COMPRESSION, null)?.takeIf { it in compressionOptions }
-                ?: "快速",
-            false
-        )
+                ?: "快速"
+        compressionAuto.setText(lastCompression, false)
+        compressionAuto.setOnItemClickListener { _, _, _, _ ->
+            lastCompression = compressionAuto.text.toString()
+        }
         // refreshEncryptionOptions() maps any non-"无" text to the format's encrypted option.
         encryptionAuto.setText(
             if (preferences.getBoolean(KEY_ENCRYPTED, false)) "AES-256" else "无", false
@@ -166,7 +178,42 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         encryptionAuto.setOnItemClickListener { _, _, _, _ -> updatePasswordVisibility() }
         formatAuto.setOnItemClickListener { _, _, _, _ ->
             refreshEncryptionOptions()
+            refreshCompressionOptions()
+            refreshMoreButton()
             applyExtension(formatAuto.text.toString())
+        }
+        refreshCompressionOptions()
+        refreshMoreButton()
+    }
+
+    // A locked dropdown is greyed out and loses its arrow, so it reads as a fixed value.
+    private fun setDropdownLocked(
+        layout: com.google.android.material.textfield.TextInputLayout,
+        autoComplete: MaterialAutoCompleteTextView,
+        locked: Boolean
+    ) {
+        layout.isEnabled = !locked
+        autoComplete.isEnabled = !locked
+        layout.endIconMode = if (locked) {
+            com.google.android.material.textfield.TextInputLayout.END_ICON_NONE
+        } else {
+            com.google.android.material.textfield.TextInputLayout.END_ICON_DROPDOWN_MENU
+        }
+    }
+
+    // Plain TAR does not compress at all, so its compression method is fixed to "不压缩".
+    private fun refreshCompressionOptions() {
+        val locked = formatAuto.text.toString().ifBlank { "ZIP" } == "TAR"
+        compressionAuto.setText(if (locked) compressionOptions.first() else lastCompression, false)
+        setDropdownLocked(compressionLayout, compressionAuto, locked)
+    }
+
+    // 7z solid mode is the only thing in the title menu, and it only applies to 7Z.
+    private fun refreshMoreButton() {
+        moreButton.visibility = if (formatAuto.text.toString() == "7Z") {
+            android.view.View.VISIBLE
+        } else {
+            android.view.View.INVISIBLE
         }
     }
 
@@ -186,6 +233,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             },
             false
         )
+        // Formats without encryption (the whole TAR family) show a fixed "无".
+        setDropdownLocked(encryptionLayout, encryptionAuto, options.size == 1)
         updatePasswordVisibility()
     }
 
@@ -270,7 +319,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             compressionOptions.indexOf(compressionAuto.text.toString()).takeIf { it >= 0 } ?: 2
         requireContext().getSharedPreferences(PREFERENCES_NAME, 0).edit()
             .putString(KEY_FORMAT, formatLabel)
-            .putString(KEY_COMPRESSION, compressionAuto.text.toString())
+            .putString(KEY_COMPRESSION, lastCompression)
             .putString(KEY_SPLIT, splitAuto.text.toString())
             .putBoolean(KEY_ENCRYPTED, encryptionLabel != "无")
             .putBoolean(KEY_SOLID, solid)
