@@ -44,6 +44,8 @@
     <color name="file_icon_deep_red">#DB4437</color>
     <color name="file_icon_yellow">#F4B400</color>
     <color name="file_icon_amber">#FFA000</color>
+    <!-- Folder icon: same blue as the launcher icon background. -->
+    <color name="file_icon_directory">@color/google_blue_600</color>
     <color name="file_icon_teal">#00897B</color>
     <color name="file_icon_brown">#8D6E63</color>
     <color name="file_icon_pink">#EC407A</color>
