@@ -10,16 +10,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.clipboardManager
 import me.zhanghai.android.files.app.packageManager
 import me.zhanghai.android.files.util.copyText
-import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 
 object Terminal {
     private const val TERMUX_PACKAGE = "com.termux"
-    const val TERMUX_PERMISSION = "com.termux.permission.RUN_COMMAND"
 
     fun open(path: String, context: Context) {
         if (isTermuxInstalled()) {
@@ -29,7 +26,7 @@ object Terminal {
         }
     }
 
-    fun isTermuxInstalled(): Boolean =
+    private fun isTermuxInstalled(): Boolean =
         try {
             packageManager.getPackageInfo(TERMUX_PACKAGE, 0)
             true
@@ -37,26 +34,9 @@ object Terminal {
             false
         }
 
-    // Needs "allow-external-apps=true" in Termux's termux.properties and the RUN_COMMAND
-    // permission granted to this app.
+    // Termux's RUN_COMMAND needs a permission that some systems never show, so instead copy a
+    // ready "cd" command to the clipboard (this also shows a "copied" toast) and open Termux.
     private fun openInTermux(path: String, context: Context) {
-        val intent = Intent("com.termux.RUN_COMMAND")
-            .setComponent(ComponentName(TERMUX_PACKAGE, "com.termux.app.RunCommandService"))
-            .putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-            .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-l"))
-            .putExtra("com.termux.RUN_COMMAND_WORKDIR", path)
-            .putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
-            // 0: switch to the new session and open the Termux activity.
-            .putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
-        try {
-            context.startForegroundService(intent)
-        } catch (e: SecurityException) {
-            context.showToast(R.string.terminal_termux_denied)
-        } catch (e: IllegalStateException) {
-            context.showToast(R.string.activity_not_found)
-        }
-        // Backup in case Termux ignores RUN_COMMAND (allow-external-apps off): bring Termux up
-        // and leave a ready "cd" command on the clipboard, which also gives visible feedback.
         clipboardManager.copyText("cd '" + path.replace("'", "'\\''") + "'", context)
         packageManager.getLaunchIntentForPackage(TERMUX_PACKAGE)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

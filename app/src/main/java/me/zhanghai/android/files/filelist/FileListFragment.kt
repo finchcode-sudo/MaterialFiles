@@ -156,9 +156,6 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private val requestAllFilesAccessLauncher = registerForActivityResult(
         RequestAllFilesAccessContract(), this::onRequestAllFilesAccessResult
     )
-    private val requestTermuxPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(), this::onRequestTermuxPermissionResult
-    )
     private val requestStoragePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(), this::onRequestStoragePermissionResult
     )
@@ -796,13 +793,6 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private fun openInTerminal() {
         val path = currentPath
         if (path.isLinuxPath) {
-            // RUN_COMMAND is a runtime permission, so ask for it first.
-            if (Terminal.isTermuxInstalled() &&
-                requireContext().checkSelfPermissionCompat(Terminal.TERMUX_PERMISSION) !=
-                PackageManager.PERMISSION_GRANTED) {
-                requestTermuxPermissionLauncher.launch(Terminal.TERMUX_PERMISSION)
-                return
-            }
             Terminal.open(path.toFile().path, requireContext())
         } else {
             // TODO
@@ -1790,14 +1780,6 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun requestStoragePermission() {
         requestStoragePermissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-    }
-
-    private fun onRequestTermuxPermissionResult(isGranted: Boolean) {
-        if (isGranted) {
-            openInTerminal()
-        } else {
-            showToast(R.string.terminal_termux_denied)
-        }
     }
 
     private fun onRequestStoragePermissionResult(isGranted: Boolean) {

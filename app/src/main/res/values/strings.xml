@@ -49,7 +49,6 @@
 
     <!-- android.R.string.app_not_found -->
     <string name="activity_not_found">No application found to handle this action</string>
-    <string name="terminal_termux_denied">Termux denied the request. In Termux run: echo \"allow-external-apps=true\" >> ~/.termux/termux.properties, then restart Termux, and allow the permission for this app.</string>
     <string name="copied_to_clipboard_format" translatable="false">@string/preference_copied</string>
     <string name="open_settings">Open settings</string>
     <string name="shortcut_created">Shortcut created</string>
