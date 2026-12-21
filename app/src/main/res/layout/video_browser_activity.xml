@@ -8,13 +8,38 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <androidx.appcompat.widget.Toolbar
-        android:id="@+id/toolbar"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="?actionBarSize"
+        android:layout_height="wrap_content"
         android:background="?colorAppBarSurface"
-        android:theme="?actionBarTheme"
-        app:popupTheme="?actionBarPopupTheme" />
+        android:orientation="vertical"
+        android:theme="?actionBarTheme">
+
+        <me.zhanghai.android.files.ui.CrossfadeSubtitleToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?actionBarSize"
+            android:paddingStart="@dimen/file_list_toolbar_padding_start"
+            android:paddingEnd="@dimen/file_list_toolbar_padding_end_with_overflow"
+            app:navigationContentDescription="@string/open_navigation_drawer"
+            app:navigationIcon="@drawable/menu_icon_control_normal_24dp"
+            app:popupTheme="?actionBarPopupTheme"
+            app:subtitleTextAppearance="@style/TextAppearance.AppCompat.Widget.ActionBar.Subtitle.Small" />
+
+        <TextView
+            android:id="@+id/breadcrumbText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?selectableItemBackground"
+            android:paddingStart="16dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="10dp"
+            android:singleLine="true"
+            android:ellipsize="start"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="14sp" />
+    </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
