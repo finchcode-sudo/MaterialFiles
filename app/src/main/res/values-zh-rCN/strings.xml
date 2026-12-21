@@ -49,6 +49,7 @@
 
     <!-- android.R.string.app_not_found -->
     <string name="activity_not_found">未找到可处理此操作的应用</string>
+    <string name="terminal_termux_denied">Termux 拒绝了请求。请在 Termux 执行：echo \"allow-external-apps=true\" >> ~/.termux/termux.properties，重启 Termux，并给本应用授予运行命令权限。</string>
     <string name="open_settings">打开设置</string>
     <string name="shortcut_created">已创建快捷方式</string>
 
