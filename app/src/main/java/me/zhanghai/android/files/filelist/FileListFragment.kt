@@ -557,10 +557,6 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 selectAllFiles()
                 true
             }
-            R.id.action_share -> {
-                share()
-                true
-            }
             R.id.action_copy_path -> {
                 copyPath()
                 true
@@ -789,10 +785,6 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         adapter.replaceListAndIsSearching(files, viewModel.searchState.isSearching)
     }
 
-
-    private fun share() {
-        shareFile(currentPath, MimeType.DIRECTORY)
-    }
 
     private fun copyPath() {
         copyPath(currentPath)

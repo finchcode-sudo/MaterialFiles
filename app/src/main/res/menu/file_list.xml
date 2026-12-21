@@ -102,12 +102,6 @@
         app:showAsAction="never" />
 
     <item
-        android:id="@+id/action_share"
-        android:orderInCategory="100"
-        android:title="@string/share"
-        app:showAsAction="never" />
-
-    <item
         android:id="@+id/action_copy_path"
         android:orderInCategory="100"
         android:title="@string/file_list_action_copy_path"
