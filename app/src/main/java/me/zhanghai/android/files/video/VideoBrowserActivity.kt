@@ -15,6 +15,10 @@ import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
+import androidx.fragment.app.commit
+import androidx.lifecycle.LifecycleOwner
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -22,11 +26,20 @@ import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java8.nio.file.Path
 import java8.nio.file.Paths
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.filelist.BreadcrumbData
+import me.zhanghai.android.files.filelist.BreadcrumbLayout
+import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.navigation.NavigationFragment
+import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.app.clipboardManager
+import me.zhanghai.android.files.util.copyText
+import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.util.startActivitySafe
 import java.io.File
 import java.text.DateFormat
@@ -39,7 +52,7 @@ import java.util.concurrent.RejectedExecutionException
  * media library never indexed are found too); opening a folder lists its videos with thumbnail,
  * resolution, duration, size and date.
  */
-class VideoBrowserActivity : AppActivity() {
+class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
     private class Video(
         val id: Long,
         val path: String,
@@ -54,17 +67,19 @@ class VideoBrowserActivity : AppActivity() {
 
     private class Row(
         val title: String,
-        val line2: String,
-        val line3: String,
+        val description: String,
         val video: Video?,
         val onClick: () -> Unit
     )
 
     private lateinit var toolbar: Toolbar
-    private lateinit var breadcrumbText: TextView
+    private lateinit var breadcrumbLayout: BreadcrumbLayout
+    private lateinit var drawerLayout: DrawerLayout
+    private lateinit var navigationFragment: NavigationFragment
     private lateinit var recyclerView: RecyclerView
     private lateinit var emptyView: TextView
     private lateinit var backCallback: OnBackPressedCallback
+    private lateinit var drawerBackCallback: OnBackPressedCallback
     private val adapter = RowAdapter()
     private val thumbnailExecutor = Executors.newFixedThreadPool(2)
     private var videos: List<Video> = emptyList()
@@ -78,10 +93,11 @@ class VideoBrowserActivity : AppActivity() {
 
         setContentView(R.layout.video_browser_activity)
         toolbar = findViewById(R.id.toolbar)
-        breadcrumbText = findViewById(R.id.breadcrumbText)
+        breadcrumbLayout = findViewById(R.id.breadcrumbLayout)
+        drawerLayout = findViewById(R.id.drawerLayout)
         recyclerView = findViewById(R.id.recyclerView)
         emptyView = findViewById(R.id.emptyView)
-        toolbar.setNavigationOnClickListener { finish() }
+        toolbar.setNavigationOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
         toolbar.inflateMenu(R.menu.video_browser)
         toolbar.setOnMenuItemClickListener { item ->
             if (item.itemId == R.id.action_refresh) {
@@ -101,11 +117,29 @@ class VideoBrowserActivity : AppActivity() {
                 return true
             }
         })
-        breadcrumbText.setOnClickListener {
-            if (currentFolder != null) {
-                showFolders()
+        breadcrumbLayout.setListener(object : BreadcrumbLayout.Listener {
+            override fun navigateTo(path: Path) {
+                if (path == BREADCRUMB_ROOT_PATH) {
+                    showFolders()
+                }
             }
+
+            override fun copyPath(path: Path) {
+                clipboardManager.copyText(path.toString(), this@VideoBrowserActivity)
+            }
+
+            override fun openInNewTask(path: Path) {
+                // Not applicable to the video list.
+            }
+        })
+        if (savedInstanceState == null) {
+            navigationFragment = NavigationFragment()
+            supportFragmentManager.commit { add(R.id.navigationFragment, navigationFragment) }
+        } else {
+            navigationFragment =
+                supportFragmentManager.findFragmentById(R.id.navigationFragment) as NavigationFragment
         }
+        navigationFragment.listener = this
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
         backCallback = object : OnBackPressedCallback(false) {
@@ -114,8 +148,53 @@ class VideoBrowserActivity : AppActivity() {
             }
         }
         onBackPressedDispatcher.addCallback(this, backCallback)
+        drawerBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                drawerLayout.closeDrawer(GravityCompat.START)
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, drawerBackCallback)
+        drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerOpened(drawerView: View) {
+                drawerBackCallback.isEnabled = true
+            }
+
+            override fun onDrawerClosed(drawerView: View) {
+                drawerBackCallback.isEnabled = false
+            }
+        })
         render(true)
         loadVideos()
+    }
+
+    override val currentPath: Path
+        get() = Paths.get(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES).path
+        )
+
+    override fun navigateTo(path: Path) {
+        openInFileList(path)
+    }
+
+    override fun navigateToRoot(path: Path) {
+        openInFileList(path)
+    }
+
+    override fun navigateToDefaultRoot() {
+        openInFileList(Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat)
+    }
+
+    override fun observeCurrentPath(owner: LifecycleOwner, observer: (Path) -> Unit) {
+        observer(currentPath)
+    }
+
+    override fun closeNavigationDrawer() {
+        drawerLayout.closeDrawer(GravityCompat.START)
+    }
+
+    private fun openInFileList(path: Path) {
+        startActivity(FileListActivity.createViewIntent(path))
+        finish()
     }
 
     override fun onDestroy() {
@@ -254,15 +333,22 @@ class VideoBrowserActivity : AppActivity() {
                 .sortedByDescending { it.second }
                 .map { (entry, latest) ->
                     Row(
-                        File(entry.key).name, entry.key,
-                        getString(R.string.video_browser_item_count, entry.value.size) + "  " +
-                            formatDate(latest),
+                        getString(
+                            R.string.video_browser_folder_title, File(entry.key).name,
+                            entry.value.size
+                        ),
+                        formatDate(latest) + "   " +
+                            entry.value.sumOf { it.size }.asFileSize().formatHumanReadable(this),
                         null
                     ) { showVideos(entry.key) }
                 }
             toolbar.title = rootTitle
             toolbar.subtitle = getString(R.string.video_browser_folder_count, rows.size)
-            breadcrumbText.text = rootTitle
+            breadcrumbLayout.setData(
+                BreadcrumbData(
+                    listOf(BREADCRUMB_ROOT_PATH), listOf({ _ -> rootTitle }), 0
+                )
+            )
         } else {
             rows = videos.filter { it.folder == folder }.sortedByDescending { it.modified }
                 .map { video ->
@@ -272,22 +358,28 @@ class VideoBrowserActivity : AppActivity() {
                         ""
                     }
                     Row(
-                        video.name, resolution + formatDuration(video.duration),
-                        video.size.asFileSize().formatHumanReadable(this) + "   " +
+                        video.name,
+                        resolution + formatDuration(video.duration) + "\n" +
+                            video.size.asFileSize().formatHumanReadable(this) + "   " +
                             formatDate(video.modified),
                         video
                     ) { openVideo(video) }
                 }
             toolbar.title = File(folder).name
             toolbar.subtitle = getString(R.string.video_browser_file_count, rows.size)
-            breadcrumbText.text = rootTitle + "  ›  " + File(folder).name
+            breadcrumbLayout.setData(
+                BreadcrumbData(
+                    listOf(BREADCRUMB_ROOT_PATH, Paths.get(folder)),
+                    listOf({ _ -> rootTitle }, { _ -> File(folder).name }), 1
+                )
+            )
         }
         val filtered = if (query.isEmpty()) {
             rows
         } else {
             rows.filter {
                 it.title.contains(query, ignoreCase = true) ||
-                    it.line2.contains(query, ignoreCase = true)
+                    it.description.contains(query, ignoreCase = true)
             }
         }
         adapter.rows = filtered
@@ -326,15 +418,15 @@ class VideoBrowserActivity : AppActivity() {
         }
     }
 
-    private fun loadThumbnail(imageView: ImageView, video: Video) {
+    private fun loadThumbnail(holder: RowAdapter.ViewHolder, video: Video) {
         try {
             thumbnailExecutor.execute {
                 val bitmap = createThumbnail(video) ?: return@execute
-                imageView.post {
-                    if (imageView.tag === video) {
-                        imageView.setPadding(0, 0, 0, 0)
-                        imageView.scaleType = ImageView.ScaleType.CENTER_CROP
-                        imageView.setImageBitmap(bitmap)
+                holder.thumbnailImage.post {
+                    if (holder.thumbnailImage.tag === video) {
+                        holder.thumbnailImage.setImageBitmap(bitmap)
+                        holder.thumbnailImage.visibility = View.VISIBLE
+                        holder.iconImage.visibility = View.GONE
                     }
                 }
             }
@@ -376,41 +468,49 @@ class VideoBrowserActivity : AppActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
             ViewHolder(
                 LayoutInflater.from(parent.context)
-                    .inflate(R.layout.video_browser_item, parent, false)
+                    .inflate(R.layout.file_item_list, parent, false)
             )
 
         override fun getItemCount(): Int = rows.size
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val row = rows[position]
-            holder.titleText.text = row.title
-            holder.line2Text.text = row.line2
-            holder.line3Text.text = row.line3
+            holder.nameText.text = row.title
+            holder.descriptionText.text = row.description
             holder.itemView.setOnClickListener { row.onClick() }
-            val imageView = holder.thumbnailImage
             val video = row.video
-            imageView.tag = video
-            val padding = (12 * resources.displayMetrics.density).toInt()
-            imageView.setPadding(padding, padding, padding, padding)
-            imageView.scaleType = ImageView.ScaleType.FIT_CENTER
-            imageView.setImageResource(
+            holder.thumbnailImage.tag = video
+            holder.thumbnailImage.visibility = View.GONE
+            holder.iconImage.visibility = View.VISIBLE
+            holder.iconImage.setImageResource(
                 if (video == null) R.drawable.file_directory_icon else R.drawable.file_video_icon
             )
             if (video != null) {
-                loadThumbnail(imageView, video)
+                loadThumbnail(holder, video)
             }
         }
 
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            val iconImage: ImageView = itemView.findViewById(R.id.iconImage)
             val thumbnailImage: ImageView = itemView.findViewById(R.id.thumbnailImage)
-            val titleText: TextView = itemView.findViewById(R.id.titleText)
-            val line2Text: TextView = itemView.findViewById(R.id.line2Text)
-            val line3Text: TextView = itemView.findViewById(R.id.line3Text)
+            val nameText: TextView = itemView.findViewById(R.id.nameText)
+            val descriptionText: TextView = itemView.findViewById(R.id.descriptionText)
+
+            init {
+                itemView.findViewById<View>(R.id.appIconBadgeImage).visibility = View.GONE
+                itemView.findViewById<View>(R.id.badgeImage).visibility = View.GONE
+                itemView.findViewById<View>(R.id.menuButton).visibility = View.GONE
+                itemView.setPaddingRelative(
+                    itemView.paddingStart, itemView.paddingTop,
+                    (16 * resources.displayMetrics.density).toInt(), itemView.paddingBottom
+                )
+            }
         }
     }
 
     companion object {
         private const val THUMBNAIL_SIZE = 192
+        private val BREADCRUMB_ROOT_PATH: Path = Paths.get("/")
         private const val MAX_SCAN_DEPTH = 12
         private val VIDEO_EXTENSIONS = setOf(
             "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "3gp", "m4v", "ts", "mpg", "mpeg",

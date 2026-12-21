@@ -273,6 +273,7 @@
 
         <activity
             android:name="me.zhanghai.android.files.video.VideoBrowserActivity"
+            android:launchMode="singleTop"
             android:label="@string/video_browser_title"
             android:theme="@style/Theme.MaterialFiles" />
 
