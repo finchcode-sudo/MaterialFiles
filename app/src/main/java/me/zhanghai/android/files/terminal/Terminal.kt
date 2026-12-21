@@ -11,12 +11,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.app.clipboardManager
 import me.zhanghai.android.files.app.packageManager
+import me.zhanghai.android.files.util.copyText
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 
 object Terminal {
     private const val TERMUX_PACKAGE = "com.termux"
+    const val TERMUX_PERMISSION = "com.termux.permission.RUN_COMMAND"
 
     fun open(path: String, context: Context) {
         if (isTermuxInstalled()) {
@@ -26,7 +29,7 @@ object Terminal {
         }
     }
 
-    private fun isTermuxInstalled(): Boolean =
+    fun isTermuxInstalled(): Boolean =
         try {
             packageManager.getPackageInfo(TERMUX_PACKAGE, 0)
             true
@@ -52,6 +55,12 @@ object Terminal {
         } catch (e: IllegalStateException) {
             context.showToast(R.string.activity_not_found)
         }
+        // Backup in case Termux ignores RUN_COMMAND (allow-external-apps off): bring Termux up
+        // and leave a ready "cd" command on the clipboard, which also gives visible feedback.
+        clipboardManager.copyText("cd '" + path.replace("'", "'\\''") + "'", context)
+        packageManager.getLaunchIntentForPackage(TERMUX_PACKAGE)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ?.let { context.startActivitySafe(it) }
     }
 
     private fun openInTerminalEmulator(path: String, context: Context) {
