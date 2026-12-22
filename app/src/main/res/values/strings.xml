@@ -853,4 +853,6 @@
     <string name="file_encrypt_password_mismatch">Passwords do not match</string>
     <string name="file_encrypt_password_wrong">Wrong password</string>
     <string name="file_encrypt_folders_unsupported">Folders can\'t be encrypted</string>
+    <string name="video_browser_storage_name">Internal storage</string>
+    <string name="video_browser_delete_confirm">Delete %1$d videos?</string>
 </resources>

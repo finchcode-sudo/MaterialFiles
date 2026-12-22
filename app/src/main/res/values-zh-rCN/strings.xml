@@ -689,4 +689,6 @@
     <string name="file_encrypt_password_mismatch">两次密码不一致</string>
     <string name="file_encrypt_password_wrong">密码错误</string>
     <string name="file_encrypt_folders_unsupported">不能加密文件夹</string>
+    <string name="video_browser_storage_name">内部存储</string>
+    <string name="video_browser_delete_confirm">确定删除 %1$d 个视频？</string>
 </resources>

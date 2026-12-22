@@ -21,16 +21,32 @@
             android:orientation="vertical"
             android:theme="?actionBarTheme">
 
-            <me.zhanghai.android.files.ui.CrossfadeSubtitleToolbar
-                android:id="@+id/toolbar"
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="?actionBarSize"
-                android:paddingStart="@dimen/file_list_toolbar_padding_start"
-                android:paddingEnd="@dimen/file_list_toolbar_padding_end_with_overflow"
-                app:navigationContentDescription="@string/open_navigation_drawer"
-                app:navigationIcon="@drawable/menu_icon_control_normal_24dp"
-                app:popupTheme="?actionBarPopupTheme"
-                app:subtitleTextAppearance="@style/TextAppearance.AppCompat.Widget.ActionBar.Subtitle.Small" />
+                android:layout_height="wrap_content">
+
+                <me.zhanghai.android.files.ui.CrossfadeSubtitleToolbar
+                    android:id="@+id/toolbar"
+                    android:layout_width="match_parent"
+                    android:layout_height="?actionBarSize"
+                    android:paddingStart="@dimen/file_list_toolbar_padding_start"
+                    android:paddingEnd="@dimen/file_list_toolbar_padding_end_with_overflow"
+                    app:navigationContentDescription="@string/open_navigation_drawer"
+                    app:navigationIcon="@drawable/menu_icon_control_normal_24dp"
+                    app:popupTheme="?actionBarPopupTheme"
+                    app:subtitleTextAppearance="@style/TextAppearance.AppCompat.Widget.ActionBar.Subtitle.Small" />
+
+                <me.zhanghai.android.files.ui.OverlayToolbar
+                    android:id="@+id/overlayToolbar"
+                    android:layout_width="match_parent"
+                    android:layout_height="?actionBarSize"
+                    android:paddingStart="@dimen/file_list_toolbar_padding_start"
+                    android:paddingEnd="@dimen/file_list_toolbar_padding_end_with_overflow"
+                    android:background="?colorAppBarSurface"
+                    android:visibility="gone"
+                    app:navigationIcon="@drawable/close_icon_control_normal_24dp"
+                    app:popupTheme="?actionBarPopupTheme" />
+            </FrameLayout>
 
             <me.zhanghai.android.files.filelist.BreadcrumbLayout
                 android:id="@+id/breadcrumbLayout"
