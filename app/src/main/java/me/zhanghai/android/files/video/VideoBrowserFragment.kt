@@ -107,6 +107,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     private val selectedKeys = LinkedHashSet<String>()
     private lateinit var actionMode: OverlayToolbarActionMode
     private lateinit var appContext: Context
+    private var resumedOnce = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -213,6 +214,11 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         loaded = lastVideos.isNotEmpty()
         render(true)
         loadVideos()
+        // Come in with the drawer open and slide it shut, like a folder switch in the file list.
+        if (savedInstanceState == null) {
+            drawerLayout.openDrawer(GravityCompat.START, false)
+            drawerLayout.post { drawerLayout.closeDrawer(GravityCompat.START) }
+        }
     }
 
     override val currentPath: Path
@@ -252,9 +258,10 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     override fun onResume() {
         super.onResume()
 
-        if (loaded) {
+        if (resumedOnce && loaded) {
             loadVideos()
         }
+        resumedOnce = true
     }
 
     override fun onDestroy() {

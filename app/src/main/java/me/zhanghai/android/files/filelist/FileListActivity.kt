@@ -65,6 +65,7 @@ class FileListActivity : AppActivity() {
     fun showFileList(path: Path) {
         closeVideoBrowser()
         fragment.navigateToRoot(path)
+        fragment.slideDrawerShut()
     }
 
     override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {

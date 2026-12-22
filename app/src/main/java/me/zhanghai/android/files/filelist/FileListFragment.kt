@@ -1045,6 +1045,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         (activity as? FileListActivity)?.onFilesDeleted(files.map { it.path.toString() })
     }
 
+    fun slideDrawerShut() {
+        binding.drawerLayout?.let {
+            it.openDrawer(GravityCompat.START, false)
+            it.post { it.closeDrawer(GravityCompat.START) }
+        }
+    }
+
     // Entry points for the video browser, which reuses the file list's own actions.
     fun cutExternal(files: FileItemSet) = cutFiles(files)
 
