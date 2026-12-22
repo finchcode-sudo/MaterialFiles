@@ -227,7 +227,10 @@ private class StandardDirectoryItem(
     override fun onClick(listener: Listener) {
         if (standardDirectory.relativePath == Environment.DIRECTORY_MOVIES) {
             // Show every folder that contains videos instead of just the Movies folder.
-            listener.launchIntent(VideoBrowserActivity::class.createIntent())
+            listener.launchIntent(
+                VideoBrowserActivity::class.createIntent()
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            )
             listener.closeNavigationDrawer()
         } else {
             super.onClick(listener)

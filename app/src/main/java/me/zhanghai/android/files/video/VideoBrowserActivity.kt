@@ -91,6 +91,9 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Switching to this page from the sidebar should look like switching folders: no slide.
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
         setContentView(R.layout.video_browser_activity)
         toolbar = findViewById(R.id.toolbar)
         breadcrumbLayout = findViewById(R.id.breadcrumbLayout)
@@ -193,8 +196,17 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
     }
 
     private fun openInFileList(path: Path) {
-        startActivity(FileListActivity.createViewIntent(path))
+        startActivity(
+            FileListActivity.createViewIntent(path).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        )
         finish()
+    }
+
+    override fun finish() {
+        super.finish()
+
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     override fun onDestroy() {
