@@ -691,4 +691,5 @@
     <string name="file_encrypt_folders_unsupported">不能加密文件夹</string>
     <string name="video_browser_storage_name">内部存储</string>
     <string name="video_browser_delete_confirm">确定删除 %1$d 个视频？</string>
+    <string name="video_browser_mixed_count">%1$d 个文件夹，%2$d 个视频</string>
 </resources>

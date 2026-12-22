@@ -148,7 +148,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 if (path == BREADCRUMB_ROOT_PATH) {
                     showFolders()
                 } else if (path.toString() != currentFolder) {
-                    openInFileList(path)
+                    showVideos(path.toString())
                 }
             }
 
@@ -177,8 +177,10 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         val dispatcher = requireActivity().onBackPressedDispatcher
         backCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (currentFolder != null) {
-                    showFolders()
+                val folder = currentFolder
+                if (folder != null) {
+                    val parent = parentFolder(folder)
+                    if (parent != null) showVideos(parent) else showFolders()
                 } else {
                     (requireActivity() as FileListActivity).closeVideoBrowser()
                 }
@@ -428,6 +430,12 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         )
     }
 
+    private fun parentFolder(folder: String): String? {
+        val root = Environment.getExternalStorageDirectory().path
+        val parent = File(folder).parent ?: return null
+        return if (parent != root && parent.startsWith("$root/")) parent else null
+    }
+
     private fun showFolders() {
         clearSelection()
         currentFolder = null
@@ -445,53 +453,69 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         val folder = currentFolder
         val rootTitle = getString(R.string.video_browser_title)
         val storageName = storageName()
-        val rows: List<Row>
-        if (folder == null) {
-            rows = videos.groupBy { it.folder }.entries
-                .map { entry -> entry to entry.value.maxOf { it.modified } }
-                .sortedByDescending { it.second }
-                .map { (entry, latest) ->
-                    Row(
-                        entry.key, entry.value,
-                        getString(
-                            R.string.video_browser_folder_title, File(entry.key).name,
-                            entry.value.size
-                        ),
-                        formatDate(latest) + "   " +
-                            entry.value.sumOf { it.size }.asFileSize().formatHumanReadable(requireContext()),
-                        null
-                    ) { showVideos(entry.key) }
+        val root = Environment.getExternalStorageDirectory().path
+        val dir = folder ?: root
+        // Group by the next path segment below dir, so folders nest like in the file list.
+        val direct = mutableListOf<Video>()
+        val children = LinkedHashMap<String, MutableList<Video>>()
+        for (video in videos) {
+            when {
+                video.folder == dir -> direct.add(video)
+                video.folder.startsWith("$dir/") -> {
+                    val next = video.folder.removePrefix("$dir/").substringBefore('/')
+                    children.getOrPut("$dir/$next") { mutableListOf() }.add(video)
                 }
-            toolbar.title = rootTitle
-            toolbar.subtitle = getString(R.string.video_browser_folder_count, rows.size)
-            breadcrumbLayout.setData(
-                BreadcrumbData(
-                    listOf(BREADCRUMB_ROOT_PATH), listOf({ _ -> storageName }), 0
-                )
-            )
-        } else {
-            rows = videos.filter { it.folder == folder }.sortedByDescending { it.modified }
-                .map { video ->
-                    val resolution = if (video.width > 0 && video.height > 0) {
-                        "${video.width}×${video.height}   "
-                    } else {
-                        ""
-                    }
-                    Row(
-                        video.path, listOf(video),
-                        video.name,
-                        resolution + formatDuration(video.duration) + "\n" +
-                            video.size.asFileSize().formatHumanReadable(requireContext()) + "   " +
-                            formatDate(video.modified),
-                        video
-                    ) { openVideo(video) }
+                folder == null -> children.getOrPut(video.folder) { mutableListOf() }.add(video)
+            }
+        }
+        val folderRows = children.entries
+            .map { entry -> entry to entry.value.maxOf { it.modified } }
+            .sortedByDescending { it.second }
+            .map { (entry, latest) ->
+                Row(
+                    entry.key, entry.value,
+                    getString(
+                        R.string.video_browser_folder_title, File(entry.key).name,
+                        entry.value.size
+                    ),
+                    formatDate(latest) + "   " +
+                        entry.value.sumOf { it.size }.asFileSize()
+                            .formatHumanReadable(requireContext()),
+                    null
+                ) { showVideos(entry.key) }
+            }
+        val videoRows = direct.sortedByDescending { it.modified }
+            .map { video ->
+                val resolution = if (video.width > 0 && video.height > 0) {
+                    "${video.width}×${video.height}   "
+                } else {
+                    ""
                 }
-            toolbar.title = File(folder).name
-            toolbar.subtitle = getString(R.string.video_browser_file_count, rows.size)
-            breadcrumbLayout.setData(
-                breadcrumbDataFor(folder, storageName)
+                Row(
+                    video.path, listOf(video),
+                    video.name,
+                    resolution + formatDuration(video.duration) + "\n" +
+                        video.size.asFileSize().formatHumanReadable(requireContext()) + "   " +
+                        formatDate(video.modified),
+                    video
+                ) { openVideo(video) }
+            }
+        val rows: List<Row> = folderRows + videoRows
+        toolbar.title = if (folder == null) rootTitle else File(folder).name
+        toolbar.subtitle = when {
+            videoRows.isEmpty() -> getString(R.string.video_browser_folder_count, folderRows.size)
+            folderRows.isEmpty() -> getString(R.string.video_browser_file_count, videoRows.size)
+            else -> getString(
+                R.string.video_browser_mixed_count, folderRows.size, videoRows.size
             )
         }
+        breadcrumbLayout.setData(
+            if (folder == null) {
+                BreadcrumbData(listOf(BREADCRUMB_ROOT_PATH), listOf({ _ -> storageName }), 0)
+            } else {
+                breadcrumbDataFor(folder, storageName)
+            }
+        )
         val filtered = if (query.isEmpty()) {
             rows
         } else {
@@ -655,8 +679,13 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 clearSelection()
                 videos = videos.filter { it.path !in deleted }
                 val folder = currentFolder
-                if (folder != null && videos.none { it.folder == folder }) {
-                    showFolders()
+                var target = folder
+                while (target != null &&
+                    videos.none { it.folder == target || it.folder.startsWith("$target/") }) {
+                    target = parentFolder(target)
+                }
+                if (target != folder) {
+                    if (target == null) showFolders() else showVideos(target)
                 } else {
                     render(false)
                 }
