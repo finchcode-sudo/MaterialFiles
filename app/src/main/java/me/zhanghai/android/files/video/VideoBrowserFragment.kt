@@ -792,7 +792,27 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         }
     }
 
+    private fun thumbnailKey(video: Video): String = video.path + "|" + video.modified
+
     private fun createThumbnail(video: Video): Bitmap? {
+        val bitmap = createThumbnailUncached(video)
+        if (bitmap != null) {
+            thumbnailCache.put(thumbnailKey(video), bitmap)
+        }
+        return bitmap
+    }
+
+    private fun createThumbnailUncached(video: Video): Bitmap? {
+        if (video.id >= 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            try {
+                return appContext.contentResolver.loadThumbnail(
+                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, video.id),
+                    android.util.Size(THUMBNAIL_SIZE, THUMBNAIL_SIZE), null
+                )
+            } catch (e: Exception) {
+                // Fall back to reading a frame.
+            }
+        }
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(video.path)
@@ -851,7 +871,14 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 if (video == null) R.drawable.file_directory_icon else R.drawable.file_video_icon
             )
             if (video != null) {
-                loadThumbnail(holder, video)
+                val cached = thumbnailCache.get(thumbnailKey(video))
+                if (cached != null) {
+                    holder.thumbnailImage.setImageBitmap(cached)
+                    holder.thumbnailImage.visibility = View.VISIBLE
+                    holder.iconImage.visibility = View.GONE
+                } else {
+                    loadThumbnail(holder, video)
+                }
             }
         }
 
@@ -877,6 +904,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
 
     companion object {
         private const val THUMBNAIL_SIZE = 192
+        private val thumbnailCache = android.util.LruCache<String, Bitmap>(400)
         private var cachedExtras: List<Video>? = null
         private var lastVideos: List<Video> = emptyList()
         private val BREADCRUMB_ROOT_PATH: Path = Paths.get("/")
