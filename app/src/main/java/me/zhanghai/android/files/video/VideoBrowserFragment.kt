@@ -774,11 +774,11 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
 
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             val itemLayout: CheckableForegroundLinearLayout = itemView as CheckableForegroundLinearLayout
-            val iconLayout: View = itemView.view.findViewById(R.id.iconLayout)
-            val iconImage: ImageView = itemView.view.findViewById(R.id.iconImage)
-            val thumbnailImage: ImageView = itemView.view.findViewById(R.id.thumbnailImage)
-            val nameText: TextView = itemView.view.findViewById(R.id.nameText)
-            val descriptionText: TextView = itemView.view.findViewById(R.id.descriptionText)
+            val iconLayout: View = itemView.findViewById(R.id.iconLayout)
+            val iconImage: ImageView = itemView.findViewById(R.id.iconImage)
+            val thumbnailImage: ImageView = itemView.findViewById(R.id.thumbnailImage)
+            val nameText: TextView = itemView.findViewById(R.id.nameText)
+            val descriptionText: TextView = itemView.findViewById(R.id.descriptionText)
 
             init {
                 itemView.findViewById<View>(R.id.appIconBadgeImage).visibility = View.GONE
