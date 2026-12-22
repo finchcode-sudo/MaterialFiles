@@ -7,10 +7,17 @@
     tools:ignore="AlwaysShowAction">
 
     <item
-        android:id="@+id/action_share"
-        android:icon="@drawable/share_icon_control_normal_24dp"
+        android:id="@+id/action_cut"
+        android:icon="@drawable/cut_icon_control_normal_24dp"
         android:orderInCategory="100"
-        android:title="@string/share"
+        android:title="@string/cut"
+        app:showAsAction="always" />
+
+    <item
+        android:id="@+id/action_copy"
+        android:icon="@drawable/copy_icon_control_normal_24dp"
+        android:orderInCategory="100"
+        android:title="@string/copy"
         app:showAsAction="always" />
 
     <item
@@ -19,6 +26,18 @@
         android:orderInCategory="100"
         android:title="@string/delete"
         app:showAsAction="always" />
+
+    <item
+        android:id="@+id/action_archive"
+        android:orderInCategory="100"
+        android:title="@string/file_list_select_action_archive"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_share"
+        android:orderInCategory="100"
+        android:title="@string/share"
+        app:showAsAction="never" />
 
     <item
         android:id="@+id/action_select_all"

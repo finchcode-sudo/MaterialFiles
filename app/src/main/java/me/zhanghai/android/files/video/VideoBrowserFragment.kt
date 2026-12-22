@@ -33,11 +33,16 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.R
 import androidx.fragment.app.Fragment
 import android.content.Context
+import android.widget.Toast
+import me.zhanghai.android.files.file.loadFileItem
+import me.zhanghai.android.files.filelist.FileItemSet
+import me.zhanghai.android.files.filelist.fileItemSetOf
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.filelist.BreadcrumbData
 import me.zhanghai.android.files.filelist.BreadcrumbLayout
 import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.filelist.FileListFragment
 import me.zhanghai.android.files.compat.getDescriptionCompat
 import me.zhanghai.android.files.app.storageManager
 import me.zhanghai.android.files.navigation.NavigationFragment
@@ -244,6 +249,14 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         (requireActivity() as FileListActivity).showFileList(path)
     }
 
+    override fun onResume() {
+        super.onResume()
+
+        if (loaded) {
+            loadVideos()
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
 
@@ -353,6 +366,9 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 while (cursor.moveToNext()) {
                     val data = cursor.getString(1) ?: continue
                     val file = File(data)
+                    if (!file.exists()) {
+                        continue
+                    }
                     out.add(
                         Video(
                             cursor.getLong(0), data, file.parent ?: continue,
@@ -611,8 +627,26 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 shareVideos(selectedVideos())
                 true
             }
+            R.id.action_cut -> {
+                withSelectedFileItems { fileList, files ->
+                    fileList.cutExternal(files)
+                    toastPasteHint()
+                }
+                true
+            }
+            R.id.action_copy -> {
+                withSelectedFileItems { fileList, files ->
+                    fileList.copyExternal(files)
+                    toastPasteHint()
+                }
+                true
+            }
+            R.id.action_archive -> {
+                withSelectedFileItems { fileList, files -> fileList.archiveExternal(files) }
+                true
+            }
             R.id.action_delete -> {
-                confirmDelete(selectedVideos())
+                withSelectedFileItems { fileList, files -> fileList.deleteExternal(files) }
                 true
             }
             else -> false
@@ -641,56 +675,70 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         startActivitySafe(Intent.createChooser(intent, getString(R.string.share)))
     }
 
-    private fun confirmDelete(list: List<Video>) {
-        if (list.isEmpty()) {
-            return
+    fun onFilesDeleted(paths: List<String>) {
+        clearSelection()
+        videos = videos.filter { video ->
+            paths.none { video.path == it || video.path.startsWith("$it/") }
         }
-        AlertDialog.Builder(requireContext())
-            .setMessage(getString(R.string.video_browser_delete_confirm, list.size))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.delete) { _, _ -> deleteVideos(list) }
-            .show()
+        saveExtrasCache(
+            (cachedExtras ?: emptyList()).filter { video ->
+                paths.none { video.path == it || video.path.startsWith("$it/") }
+            }
+        )
+        var target = currentFolder
+        while (target != null &&
+            videos.none { it.folder == target || it.folder.startsWith("$target/") }) {
+            target = parentFolder(target)
+        }
+        if (target != currentFolder) {
+            if (target == null) showFolders() else showVideos(target)
+        } else {
+            render(false)
+        }
+        view?.postDelayed({ if (view != null) loadVideos() }, 2000)
     }
 
-    private fun deleteVideos(list: List<Video>) {
+    private fun withSelectedFileItems(action: (FileListFragment, FileItemSet) -> Unit) {
+        val keys = selectedKeys.toList()
         Thread {
-            val deleted = HashSet<String>()
-            for (video in list) {
-                val file = File(video.path)
-                if (file.delete() || !file.exists()) {
-                    deleted.add(video.path)
-                }
-            }
-            if (deleted.isNotEmpty()) {
+            val set = fileItemSetOf()
+            for (key in keys) {
                 try {
-                    MediaScannerConnection.scanFile(
-                        appContext, deleted.toTypedArray(), null, null
-                    )
+                    set.add(Paths.get(key).loadFileItem())
                 } catch (e: Exception) {
-                    // Best effort.
+                    e.printStackTrace()
                 }
             }
-            val remainingExtras = (cachedExtras ?: emptyList()).filter { it.path !in deleted }
-            saveExtrasCache(remainingExtras)
             activity?.runOnUiThread {
-                if (view == null) {
+                val host = activity as? FileListActivity
+                if (view == null || host == null || set.isEmpty()) {
                     return@runOnUiThread
                 }
                 clearSelection()
-                videos = videos.filter { it.path !in deleted }
-                val folder = currentFolder
-                var target = folder
-                while (target != null &&
-                    videos.none { it.folder == target || it.folder.startsWith("$target/") }) {
-                    target = parentFolder(target)
-                }
-                if (target != folder) {
-                    if (target == null) showFolders() else showVideos(target)
-                } else {
-                    render(false)
+                action(host.fileListFragment(), set)
+            }
+        }.start()
+    }
+
+    private fun showItemActions(key: String) {
+        Thread {
+            val item = try {
+                Paths.get(key).loadFileItem()
+            } catch (e: Exception) {
+                return@Thread
+            }
+            activity?.runOnUiThread {
+                val host = activity as? FileListActivity
+                if (view != null && host != null) {
+                    host.fileListFragment().showFileItemActions(item)
                 }
             }
         }.start()
+    }
+
+    private fun toastPasteHint() {
+        Toast.makeText(requireContext(), R.string.video_browser_paste_hint, Toast.LENGTH_SHORT)
+            .show()
     }
 
     private fun openVideo(video: Video) {
@@ -785,7 +833,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 if (selectedKeys.isEmpty()) row.onClick() else toggleSelection(row)
             }
             holder.itemView.setOnLongClickListener {
-                toggleSelection(row)
+                if (selectedKeys.isEmpty()) showItemActions(row.key) else toggleSelection(row)
                 true
             }
             holder.iconLayout.setOnClickListener { toggleSelection(row) }

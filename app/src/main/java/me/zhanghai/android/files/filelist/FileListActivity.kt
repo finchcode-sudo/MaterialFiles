@@ -37,6 +37,13 @@ class FileListActivity : AppActivity() {
         }
     }
 
+    fun fileListFragment(): FileListFragment = fragment
+
+    fun onFilesDeleted(paths: List<String>) {
+        (supportFragmentManager.findFragmentByTag(TAG_VIDEO) as? VideoBrowserFragment)
+            ?.onFilesDeleted(paths)
+    }
+
     fun showVideoBrowser() {
         if (supportFragmentManager.findFragmentByTag(TAG_VIDEO) != null) {
             return

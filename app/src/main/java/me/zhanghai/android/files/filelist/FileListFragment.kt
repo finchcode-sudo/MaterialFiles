@@ -1042,7 +1042,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     override fun deleteFiles(files: FileItemSet) {
         FileJobService.delete(makePathListForJob(files), requireContext())
         viewModel.selectFiles(files, false)
+        (activity as? FileListActivity)?.onFilesDeleted(files.map { it.path.toString() })
     }
+
+    // Entry points for the video browser, which reuses the file list's own actions.
+    fun cutExternal(files: FileItemSet) = cutFiles(files)
+
+    fun copyExternal(files: FileItemSet) = copyFiles(files)
+
+    fun deleteExternal(files: FileItemSet) = confirmDeleteFiles(files)
+
+    fun archiveExternal(files: FileItemSet) = showCreateArchiveDialog(files)
 
     private fun extractFiles(files: FileItemSet) {
         copyFiles(files.mapTo(fileItemSetOf()) { it.createDummyArchiveRoot() })
