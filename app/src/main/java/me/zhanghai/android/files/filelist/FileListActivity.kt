@@ -18,6 +18,7 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.putArgs
+import me.zhanghai.android.files.video.VideoBrowserFragment
 
 class FileListActivity : AppActivity() {
     private lateinit var fragment: FileListFragment
@@ -29,11 +30,34 @@ class FileListActivity : AppActivity() {
         findViewById<View>(android.R.id.content)
         if (savedInstanceState == null) {
             fragment = FileListFragment().putArgs(FileListFragment.Args(intent))
-            supportFragmentManager.commit { add(android.R.id.content, fragment) }
+            supportFragmentManager.commit { add(android.R.id.content, fragment, TAG_FILE_LIST) }
         } else {
-            fragment = supportFragmentManager.findFragmentById(android.R.id.content)
+            fragment = supportFragmentManager.findFragmentByTag(TAG_FILE_LIST)
                 as FileListFragment
         }
+    }
+
+    fun showVideoBrowser() {
+        if (supportFragmentManager.findFragmentByTag(TAG_VIDEO) != null) {
+            return
+        }
+        supportFragmentManager.commit {
+            hide(fragment)
+            add(android.R.id.content, VideoBrowserFragment(), TAG_VIDEO)
+        }
+    }
+
+    fun closeVideoBrowser() {
+        val video = supportFragmentManager.findFragmentByTag(TAG_VIDEO) ?: return
+        supportFragmentManager.commit {
+            remove(video)
+            show(fragment)
+        }
+    }
+
+    fun showFileList(path: Path) {
+        closeVideoBrowser()
+        fragment.navigateToRoot(path)
     }
 
     override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
@@ -44,6 +68,9 @@ class FileListActivity : AppActivity() {
     }
 
     companion object {
+        private const val TAG_FILE_LIST = "file_list"
+        private const val TAG_VIDEO = "video"
+
         fun createViewIntent(path: Path): Intent =
             FileListActivity::class.createIntent()
                 .setAction(Intent.ACTION_VIEW)

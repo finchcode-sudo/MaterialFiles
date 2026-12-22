@@ -31,7 +31,6 @@ import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.util.createIntent
-import me.zhanghai.android.files.video.VideoBrowserActivity
 import me.zhanghai.android.files.util.isMounted
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.supportsExternalStorageManager
@@ -227,11 +226,7 @@ private class StandardDirectoryItem(
     override fun onClick(listener: Listener) {
         if (standardDirectory.relativePath == Environment.DIRECTORY_MOVIES) {
             // Show every folder that contains videos instead of just the Movies folder.
-            listener.launchIntent(
-                VideoBrowserActivity::class.createIntent()
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)
-            )
-            listener.closeNavigationDrawer()
+            listener.openVideoBrowser()
         } else {
             super.onClick(listener)
         }

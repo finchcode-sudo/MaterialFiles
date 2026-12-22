@@ -31,7 +31,8 @@ import androidx.recyclerview.widget.RecyclerView
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import me.zhanghai.android.files.R
-import me.zhanghai.android.files.app.AppActivity
+import androidx.fragment.app.Fragment
+import android.content.Context
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.filelist.BreadcrumbData
@@ -61,7 +62,7 @@ import java.util.concurrent.RejectedExecutionException
  * media library never indexed are found too); opening a folder lists its videos with thumbnail,
  * resolution, duration, size and date.
  */
-class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
+class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     internal class Video(
         val id: Long,
         val path: String,
@@ -100,19 +101,28 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
     private var loadGeneration = 0
     private val selectedKeys = LinkedHashSet<String>()
     private lateinit var actionMode: OverlayToolbarActionMode
+    private lateinit var appContext: Context
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Switching to this page from the sidebar should look like switching folders: no slide.
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
-        setContentView(R.layout.video_browser_activity)
-        toolbar = findViewById(R.id.toolbar)
-        breadcrumbLayout = findViewById(R.id.breadcrumbLayout)
-        drawerLayout = findViewById(R.id.drawerLayout)
-        recyclerView = findViewById(R.id.recyclerView)
-        emptyView = findViewById(R.id.emptyView)
+        appContext = requireContext().applicationContext
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View = inflater.inflate(R.layout.video_browser_activity, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        toolbar = view.findViewById(R.id.toolbar)
+        breadcrumbLayout = view.findViewById(R.id.breadcrumbLayout)
+        drawerLayout = view.findViewById(R.id.drawerLayout)
+        recyclerView = view.findViewById(R.id.recyclerView)
+        emptyView = view.findViewById(R.id.emptyView)
         toolbar.setNavigationOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
         toolbar.inflateMenu(R.menu.video_browser)
         toolbar.setOnMenuItemClickListener { item ->
@@ -143,42 +153,45 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
             }
 
             override fun copyPath(path: Path) {
-                clipboardManager.copyText(path.toString(), this@VideoBrowserActivity)
+                clipboardManager.copyText(path.toString(), requireContext())
             }
 
             override fun openInNewTask(path: Path) {
                 // Not applicable to the video list.
             }
         })
-        if (savedInstanceState == null) {
-            navigationFragment = NavigationFragment()
-            supportFragmentManager.commit { add(R.id.navigationFragment, navigationFragment) }
-        } else {
-            navigationFragment =
-                supportFragmentManager.findFragmentById(R.id.navigationFragment) as NavigationFragment
+        val existingNavigation =
+            childFragmentManager.findFragmentById(R.id.navigationFragment) as? NavigationFragment
+        navigationFragment = existingNavigation ?: NavigationFragment().also {
+            childFragmentManager.commit { add(R.id.navigationFragment, it) }
         }
         navigationFragment.listener = this
         actionMode = OverlayToolbarActionMode(
-            findViewById<Toolbar>(R.id.overlayToolbar), toolbar as ViewGroup
+            view.findViewById<Toolbar>(R.id.overlayToolbar), toolbar as ViewGroup
         )
         actionMode.setNavigationIcon(
             R.drawable.close_icon_control_normal_24dp, R.string.close
         )
-        recyclerView.layoutManager = LinearLayoutManager(this)
+        recyclerView.layoutManager = LinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
-        backCallback = object : OnBackPressedCallback(false) {
+        val dispatcher = requireActivity().onBackPressedDispatcher
+        backCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                showFolders()
+                if (currentFolder != null) {
+                    showFolders()
+                } else {
+                    (requireActivity() as FileListActivity).closeVideoBrowser()
+                }
             }
         }
-        onBackPressedDispatcher.addCallback(this, backCallback)
+        dispatcher.addCallback(viewLifecycleOwner, backCallback)
         drawerBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
                 drawerLayout.closeDrawer(GravityCompat.START)
             }
         }
-        onBackPressedDispatcher.addCallback(this, drawerBackCallback)
-        onBackPressedDispatcher.addCallback(this, actionMode.onBackPressedCallback)
+        dispatcher.addCallback(viewLifecycleOwner, drawerBackCallback)
+        dispatcher.addCallback(viewLifecycleOwner, actionMode.onBackPressedCallback)
         drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerOpened(drawerView: View) {
                 drawerBackCallback.isEnabled = true
@@ -220,18 +233,13 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
         drawerLayout.closeDrawer(GravityCompat.START)
     }
 
-    private fun openInFileList(path: Path) {
-        startActivity(
-            FileListActivity.createViewIntent(path).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        )
-        finish()
+    override fun openVideoBrowser() {
+        closeNavigationDrawer()
     }
 
-    override fun finish() {
-        super.finish()
-
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+    private fun openInFileList(path: Path) {
+        drawerLayout.closeDrawer(GravityCompat.START, false)
+        (requireActivity() as FileListActivity).showFileList(path)
     }
 
     override fun onDestroy() {
@@ -257,8 +265,8 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
             }
             val hasCache = cachedByPath.isNotEmpty() || cachedExtras != null
             val first = result + cachedByPath.values
-            runOnUiThread {
-                if (!isDestroyed && generation == loadGeneration) {
+            activity?.runOnUiThread {
+                if (view != null && generation == loadGeneration) {
                     videos = first
                     if (hasCache) {
                         loaded = true
@@ -270,8 +278,8 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
             scanStorage(known, cachedByPath, extras)
             saveExtrasCache(extras)
             val all = result + extras
-            runOnUiThread {
-                if (!isDestroyed && generation == loadGeneration) {
+            activity?.runOnUiThread {
+                if (view != null && generation == loadGeneration) {
                     videos = all
                     loaded = true
                     render(false)
@@ -280,7 +288,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
         }.start()
     }
 
-    private fun cacheFile() = File(cacheDir, "video_browser_extras.tsv")
+    private fun cacheFile() = File(appContext.cacheDir, "video_browser_extras.tsv")
 
     private fun loadExtrasCache(): List<Video> {
         cachedExtras?.let { return it }
@@ -336,7 +344,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
             MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.DATE_MODIFIED
         )
         try {
-            contentResolver.query(
+            appContext.contentResolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI, projection, null, null,
                 MediaStore.Video.Media.DATE_MODIFIED + " DESC"
             )?.use { cursor ->
@@ -423,14 +431,12 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
     private fun showFolders() {
         clearSelection()
         currentFolder = null
-        backCallback.isEnabled = false
         render(true)
     }
 
     private fun showVideos(folder: String) {
         clearSelection()
         currentFolder = folder
-        backCallback.isEnabled = true
         render(true)
     }
 
@@ -452,7 +458,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
                             entry.value.size
                         ),
                         formatDate(latest) + "   " +
-                            entry.value.sumOf { it.size }.asFileSize().formatHumanReadable(this),
+                            entry.value.sumOf { it.size }.asFileSize().formatHumanReadable(requireContext()),
                         null
                     ) { showVideos(entry.key) }
                 }
@@ -475,7 +481,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
                         video.path, listOf(video),
                         video.name,
                         resolution + formatDuration(video.duration) + "\n" +
-                            video.size.asFileSize().formatHumanReadable(this) + "   " +
+                            video.size.asFileSize().formatHumanReadable(requireContext()) + "   " +
                             formatDate(video.modified),
                         video
                     ) { openVideo(video) }
@@ -504,7 +510,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
 
     private fun storageName(): String =
         try {
-            storageManager.primaryStorageVolume.getDescriptionCompat(this)
+            storageManager.primaryStorageVolume.getDescriptionCompat(requireContext())
         } catch (e: Throwable) {
             getString(R.string.video_browser_storage_name)
         }
@@ -615,7 +621,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
         if (list.isEmpty()) {
             return
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(requireContext())
             .setMessage(getString(R.string.video_browser_delete_confirm, list.size))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.delete) { _, _ -> deleteVideos(list) }
@@ -634,7 +640,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
             if (deleted.isNotEmpty()) {
                 try {
                     MediaScannerConnection.scanFile(
-                        applicationContext, deleted.toTypedArray(), null, null
+                        appContext, deleted.toTypedArray(), null, null
                     )
                 } catch (e: Exception) {
                     // Best effort.
@@ -642,8 +648,8 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
             }
             val remainingExtras = (cachedExtras ?: emptyList()).filter { it.path !in deleted }
             saveExtrasCache(remainingExtras)
-            runOnUiThread {
-                if (isDestroyed) {
+            activity?.runOnUiThread {
+                if (view == null) {
                     return@runOnUiThread
                 }
                 clearSelection()
@@ -768,11 +774,11 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
 
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             val itemLayout: CheckableForegroundLinearLayout = itemView as CheckableForegroundLinearLayout
-            val iconLayout: View = itemView.findViewById(R.id.iconLayout)
-            val iconImage: ImageView = itemView.findViewById(R.id.iconImage)
-            val thumbnailImage: ImageView = itemView.findViewById(R.id.thumbnailImage)
-            val nameText: TextView = itemView.findViewById(R.id.nameText)
-            val descriptionText: TextView = itemView.findViewById(R.id.descriptionText)
+            val iconLayout: View = itemView.view.findViewById(R.id.iconLayout)
+            val iconImage: ImageView = itemView.view.findViewById(R.id.iconImage)
+            val thumbnailImage: ImageView = itemView.view.findViewById(R.id.thumbnailImage)
+            val nameText: TextView = itemView.view.findViewById(R.id.nameText)
+            val descriptionText: TextView = itemView.view.findViewById(R.id.descriptionText)
 
             init {
                 itemView.findViewById<View>(R.id.appIconBadgeImage).visibility = View.GONE

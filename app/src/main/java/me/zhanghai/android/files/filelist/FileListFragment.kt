@@ -1725,6 +1725,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.drawerLayout?.closeDrawer(GravityCompat.START)
     }
 
+    override fun openVideoBrowser() {
+        binding.drawerLayout?.closeDrawer(GravityCompat.START, false)
+        (requireActivity() as FileListActivity).showVideoBrowser()
+    }
+
     private fun ensureStorageAccess() {
         if (viewModel.isStorageAccessRequested) {
             return
