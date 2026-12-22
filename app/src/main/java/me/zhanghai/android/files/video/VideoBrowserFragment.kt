@@ -43,6 +43,8 @@ import me.zhanghai.android.files.filelist.BreadcrumbData
 import me.zhanghai.android.files.filelist.BreadcrumbLayout
 import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.filelist.FileListFragment
+import me.zhanghai.android.files.filelist.PasteState
+import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.compat.getDescriptionCompat
 import me.zhanghai.android.files.app.storageManager
 import me.zhanghai.android.files.navigation.NavigationFragment
@@ -108,6 +110,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     private lateinit var actionMode: OverlayToolbarActionMode
     private lateinit var appContext: Context
     private var resumedOnce = false
+    private lateinit var pasteToolbar: Toolbar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -209,6 +212,20 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 drawerBackCallback.isEnabled = false
             }
         })
+        pasteToolbar = view.findViewById(R.id.pasteToolbar)
+        pasteToolbar.inflateMenu(R.menu.file_list_paste)
+        val fileList = (requireActivity() as FileListActivity).fileListFragment()
+        pasteToolbar.setNavigationOnClickListener { fileList.clearPasteExternal() }
+        pasteToolbar.setOnMenuItemClickListener { item ->
+            if (item.itemId == R.id.action_paste) {
+                fileList.pasteExternal(Paths.get(currentFolder ?: rootDirectory()))
+                view.postDelayed({ if (this.view != null) loadVideos() }, 2000)
+                true
+            } else {
+                false
+            }
+        }
+        fileList.pasteStateLiveData.observe(viewLifecycleOwner) { updatePasteBar(it) }
         // Show the previous result on the very first frame, so switching here is instant.
         videos = lastVideos
         loaded = lastVideos.isNotEmpty()
@@ -450,6 +467,32 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
             -1, file.path, folder, file.name, file.length(), duration, width, height,
             file.lastModified() / 1000
         )
+    }
+
+    private fun rootDirectory(): String = Environment.getExternalStorageDirectory().path
+
+    private fun updatePasteBar(pasteState: PasteState) {
+        val files = pasteState.files
+        if (files.isEmpty()) {
+            pasteToolbar.visibility = View.GONE
+            return
+        }
+        val allArchive = files.all { it.path.isArchivePath }
+        pasteToolbar.title = getString(
+            if (pasteState.copy) {
+                if (allArchive) {
+                    R.string.file_list_paste_extract_title_format
+                } else {
+                    R.string.file_list_paste_copy_title_format
+                }
+            } else {
+                R.string.file_list_paste_move_title_format
+            }, files.size
+        )
+        pasteToolbar.menu.findItem(R.id.action_paste)?.setTitle(
+            if (allArchive) R.string.file_list_paste_action_extract_here else R.string.paste
+        )
+        pasteToolbar.visibility = View.VISIBLE
     }
 
     private fun parentFolder(folder: String): String? {

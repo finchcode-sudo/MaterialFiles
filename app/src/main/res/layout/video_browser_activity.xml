@@ -77,6 +77,20 @@
                 android:textColor="?android:attr/textColorSecondary"
                 android:visibility="gone" />
         </FrameLayout>
+
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/pasteToolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?actionBarSize"
+            android:paddingStart="@dimen/file_list_toolbar_padding_start"
+            android:paddingEnd="@dimen/file_list_toolbar_padding_end_no_overflow"
+            android:background="?colorSurface"
+            android:elevation="@dimen/design_appbar_elevation"
+            android:theme="?actionBarTheme"
+            android:visibility="gone"
+            app:navigationContentDescription="@string/close"
+            app:navigationIcon="@drawable/close_icon_control_normal_24dp"
+            app:popupTheme="?actionBarPopupTheme" />
     </LinearLayout>
 
     <me.zhanghai.android.files.ui.NavigationFrameLayout

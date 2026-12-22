@@ -1053,6 +1053,16 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     // Entry points for the video browser, which reuses the file list's own actions.
+    val pasteStateLiveData: androidx.lifecycle.LiveData<PasteState>
+        get() = viewModel.pasteStateLiveData
+
+    val pasteStateExternal: PasteState
+        get() = viewModel.pasteState
+
+    fun pasteExternal(targetDirectory: Path) = pasteFiles(targetDirectory)
+
+    fun clearPasteExternal() = viewModel.clearPasteState()
+
     fun cutExternal(files: FileItemSet) = cutFiles(files)
 
     fun copyExternal(files: FileItemSet) = copyFiles(files)
