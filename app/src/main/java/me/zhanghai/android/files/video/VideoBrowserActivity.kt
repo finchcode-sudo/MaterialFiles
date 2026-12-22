@@ -53,7 +53,7 @@ import java.util.concurrent.RejectedExecutionException
  * resolution, duration, size and date.
  */
 class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
-    private class Video(
+    internal class Video(
         val id: Long,
         val path: String,
         val folder: String,
@@ -221,22 +221,86 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
         Thread {
             val result = mutableListOf<Video>()
             queryMediaStore(result)
-            // Show the media library results right away, then add what only a scan finds.
+            val known = result.mapTo(HashSet()) { it.path }
+            // Videos only a scan can find are cached, so they show up instantly every time.
+            val cached = loadExtrasCache()
+            val cachedByPath = HashMap<String, Video>()
+            for (video in cached) {
+                if (video.path !in known && File(video.path).isFile) {
+                    cachedByPath[video.path] = video
+                }
+            }
+            val hasCache = cachedByPath.isNotEmpty() || cachedExtras != null
+            val first = result + cachedByPath.values
             runOnUiThread {
                 if (!isDestroyed && generation == loadGeneration) {
-                    videos = result.toList()
+                    videos = first
+                    if (hasCache) {
+                        loaded = true
+                    }
                     render(false)
                 }
             }
-            scanStorage(result.mapTo(HashSet()) { it.path }, result)
+            val extras = mutableListOf<Video>()
+            scanStorage(known, cachedByPath, extras)
+            saveExtrasCache(extras)
+            val all = result + extras
             runOnUiThread {
                 if (!isDestroyed && generation == loadGeneration) {
-                    videos = result
+                    videos = all
                     loaded = true
                     render(false)
                 }
             }
         }.start()
+    }
+
+    private fun cacheFile() = File(cacheDir, "video_browser_extras.tsv")
+
+    private fun loadExtrasCache(): List<Video> {
+        cachedExtras?.let { return it }
+        val list = mutableListOf<Video>()
+        try {
+            val file = cacheFile()
+            if (!file.isFile) {
+                return list
+            }
+            file.forEachLine { line ->
+                val p = line.split('\t')
+                if (p.size == 6) {
+                    val f = File(p[0])
+                    val folder = f.parent ?: return@forEachLine
+                    list.add(
+                        Video(
+                            -1, p[0], folder, f.name, p[1].toLong(), p[2].toLong(),
+                            p[3].toInt(), p[4].toInt(), p[5].toLong()
+                        )
+                    )
+                }
+            }
+            cachedExtras = list
+        } catch (e: Exception) {
+            list.clear()
+        }
+        return list
+    }
+
+    private fun saveExtrasCache(extras: List<Video>) {
+        cachedExtras = extras
+        try {
+            cacheFile().bufferedWriter().use { writer ->
+                for (v in extras) {
+                    if (v.path.contains('\t') || v.path.contains('\n')) {
+                        continue
+                    }
+                    writer.write(
+                        "${v.path}\t${v.size}\t${v.duration}\t${v.width}\t${v.height}\t${v.modified}\n"
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            // Cache is best effort.
+        }
     }
 
     private fun queryMediaStore(out: MutableList<Video>) {
@@ -271,7 +335,9 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
 
     // Finds video files that the media library does not know (for example in folders with a
     // .nomedia file or that were never scanned).
-    private fun scanStorage(known: Set<String>, out: MutableList<Video>) {
+    private fun scanStorage(
+        known: Set<String>, cached: Map<String, Video>, out: MutableList<Video>
+    ) {
         val root = Environment.getExternalStorageDirectory()
         val stack = ArrayDeque<Pair<File, Int>>()
         stack.add(Pair(root, 0))
@@ -288,7 +354,13 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
                     stack.add(Pair(child, depth + 1))
                 } else if (name.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS &&
                     child.path !in known) {
-                    out.add(createVideo(child) ?: continue)
+                    val old = cached[child.path]
+                    if (old != null && old.size == child.length() &&
+                        old.modified == child.lastModified() / 1000) {
+                        out.add(old)
+                    } else {
+                        out.add(createVideo(child) ?: continue)
+                    }
                 }
             }
         }
@@ -522,6 +594,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
 
     companion object {
         private const val THUMBNAIL_SIZE = 192
+        private var cachedExtras: List<Video>? = null
         private val BREADCRUMB_ROOT_PATH: Path = Paths.get("/")
         private const val MAX_SCAN_DEPTH = 12
         private val VIDEO_EXTENSIONS = setOf(
