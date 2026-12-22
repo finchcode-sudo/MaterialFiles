@@ -447,7 +447,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
                             R.string.video_browser_folder_title, File(entry.key).name,
                             entry.value.size
                         ),
-                        entry.key + "\n" + formatDate(latest) + "   " +
+                        formatDate(latest) + "   " +
                             entry.value.sumOf { it.size }.asFileSize().formatHumanReadable(this),
                         null
                     ) { showVideos(entry.key) }
