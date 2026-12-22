@@ -35,7 +35,6 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.R
 import androidx.fragment.app.Fragment
 import android.content.Context
-import android.widget.Toast
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.filelist.FileItemSet
 import me.zhanghai.android.files.filelist.fileItemSetOf
@@ -840,14 +839,12 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
             R.id.action_cut -> {
                 withSelectedFileItems { fileList, files ->
                     fileList.cutExternal(files)
-                    toastPasteHint()
                 }
                 true
             }
             R.id.action_copy -> {
                 withSelectedFileItems { fileList, files ->
                     fileList.copyExternal(files)
-                    toastPasteHint()
                 }
                 true
             }
@@ -948,11 +945,6 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 }
             }
         }.start()
-    }
-
-    private fun toastPasteHint() {
-        Toast.makeText(requireContext(), R.string.video_browser_paste_hint, Toast.LENGTH_SHORT)
-            .show()
     }
 
     private fun openVideo(video: Video) {
