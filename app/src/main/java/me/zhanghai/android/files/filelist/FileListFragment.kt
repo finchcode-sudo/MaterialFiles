@@ -1063,6 +1063,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     fun clearPasteExternal() = viewModel.clearPasteState()
 
+    fun encryptExternal(files: FileItemSet) = showEncryptDialog(files, false)
+
     fun cutExternal(files: FileItemSet) = cutFiles(files)
 
     fun copyExternal(files: FileItemSet) = copyFiles(files)
@@ -1718,8 +1720,30 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         CreateFileDialogFragment.show(this)
     }
 
+    // Set by the video browser so that "new file/folder" lands in the folder it is showing.
+    private var externalTarget: Path? = null
+
+    fun showCreateFileExternal(directory: Path) {
+        externalTarget = directory
+        showCreateFileDialog()
+    }
+
+    fun showCreateDirectoryExternal(directory: Path) {
+        externalTarget = directory
+        showCreateDirectoryDialog()
+    }
+
+    fun clearExternalTarget() {
+        externalTarget = null
+    }
+
+    fun addBookmarkExternal(path: Path) = addBookmark(path)
+
+    fun createShortcutExternal(path: Path) = createShortcut(path, MimeType.DIRECTORY)
+
     override fun createFile(name: String) {
-        val path = currentPath.resolve(name)
+        val path = (externalTarget ?: currentPath).resolve(name)
+        externalTarget = null
         FileJobService.create(path, false, requireContext())
     }
 
@@ -1728,7 +1752,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     override fun createDirectory(name: String) {
-        val path = currentPath.resolve(name)
+        val path = (externalTarget ?: currentPath).resolve(name)
+        externalTarget = null
         FileJobService.create(path, true, requireContext())
     }
 

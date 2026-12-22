@@ -56,6 +56,7 @@ class FileListActivity : AppActivity() {
 
     fun closeVideoBrowser() {
         val video = supportFragmentManager.findFragmentByTag(TAG_VIDEO) ?: return
+        fragment.clearExternalTarget()
         supportFragmentManager.commit {
             remove(video)
             show(fragment)

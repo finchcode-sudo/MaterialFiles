@@ -24,9 +24,11 @@ import androidx.lifecycle.LifecycleOwner
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
+import me.zhanghai.android.files.terminal.Terminal
 import androidx.appcompat.widget.Toolbar
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java8.nio.file.Path
 import java8.nio.file.Paths
@@ -85,6 +87,9 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     private class Row(
         val key: String,
         val members: List<Video>,
+        val sortName: String,
+        val sortSize: Long,
+        val sortModified: Long,
         val title: String,
         val description: String,
         val video: Video?,
@@ -111,6 +116,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     private lateinit var appContext: Context
     private var resumedOnce = false
     private lateinit var pasteToolbar: Toolbar
+    private lateinit var swipeRefreshLayout: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,14 +140,16 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         emptyView = view.findViewById(R.id.emptyView)
         toolbar.setNavigationOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
         toolbar.inflateMenu(R.menu.video_browser)
-        toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.action_refresh) {
-                loadVideos()
-                true
-            } else {
-                false
-            }
-        }
+        toolbar.setOnMenuItemClickListener { item -> onToolbarMenuItemClicked(item) }
+        toolbar.menu.findItem(R.id.action_view_list).isChecked = !viewGrid
+        toolbar.menu.findItem(R.id.action_view_grid).isChecked = viewGrid
+        toolbar.menu.findItem(R.id.action_sort_by_name).isChecked = sortBy == SORT_NAME
+        toolbar.menu.findItem(R.id.action_sort_by_type).isChecked = sortBy == SORT_TYPE
+        toolbar.menu.findItem(R.id.action_sort_by_size).isChecked = sortBy == SORT_SIZE
+        toolbar.menu.findItem(R.id.action_sort_by_last_modified).isChecked =
+            sortBy == SORT_MODIFIED
+        toolbar.menu.findItem(R.id.action_sort_order_ascending).isChecked = sortAscending
+        toolbar.menu.findItem(R.id.action_sort_directories_first).isChecked = sortDirectoriesFirst
         val searchView = toolbar.menu.findItem(R.id.action_search).actionView as SearchView
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(text: String): Boolean = true
@@ -181,7 +189,12 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         actionMode.setNavigationIcon(
             R.drawable.close_icon_control_normal_24dp, R.string.close
         )
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        recyclerView.layoutManager = GridLayoutManager(
+            requireContext(),
+            if (viewGrid) (resources.configuration.screenWidthDp / 180).coerceAtLeast(2) else 1
+        )
+        swipeRefreshLayout = view.findViewById(R.id.swipeRefreshLayout)
+        swipeRefreshLayout.setOnRefreshListener { loadVideos() }
         recyclerView.adapter = adapter
         val dispatcher = requireActivity().onBackPressedDispatcher
         backCallback = object : OnBackPressedCallback(true) {
@@ -471,6 +484,142 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
 
     private fun rootDirectory(): String = Environment.getExternalStorageDirectory().path
 
+    private fun currentDirectory(): String = currentFolder ?: rootDirectory()
+
+    private fun applyViewType() {
+        val layoutManager = recyclerView.layoutManager as GridLayoutManager
+        layoutManager.spanCount =
+            if (viewGrid) (resources.configuration.screenWidthDp / 180).coerceAtLeast(2) else 1
+        recyclerView.adapter = adapter
+    }
+
+    private fun sortRows(list: List<Row>): List<Row> {
+        val comparator: Comparator<Row> = when (sortBy) {
+            SORT_NAME -> Comparator { a, b -> a.sortName.compareTo(b.sortName, true) }
+            SORT_TYPE -> Comparator { a, b ->
+                a.sortName.substringAfterLast('.', "")
+                    .compareTo(b.sortName.substringAfterLast('.', ""), true)
+            }
+            SORT_SIZE -> Comparator { a, b -> a.sortSize.compareTo(b.sortSize) }
+            else -> Comparator { a, b -> a.sortModified.compareTo(b.sortModified) }
+        }
+        val sorted = list.sortedWith(comparator)
+        return if (sortAscending) sorted else sorted.reversed()
+    }
+
+    private fun onToolbarMenuItemClicked(item: MenuItem): Boolean {
+        val fileList = (requireActivity() as FileListActivity).fileListFragment()
+        val directory = currentDirectory()
+        return when (item.itemId) {
+            R.id.action_new -> {
+                val anchor = toolbar.findViewById<View>(R.id.action_new)
+                if (anchor != null) {
+                    PopupMenu(anchor.context, anchor).apply {
+                        inflate(R.menu.file_list_speed_dial)
+                        setOnMenuItemClickListener { menuItem ->
+                            when (menuItem.itemId) {
+                                R.id.action_create_file ->
+                                    fileList.showCreateFileExternal(Paths.get(directory))
+                                R.id.action_create_directory ->
+                                    fileList.showCreateDirectoryExternal(Paths.get(directory))
+                            }
+                            true
+                        }
+                        show()
+                    }
+                }
+                true
+            }
+            R.id.action_view_list -> {
+                item.isChecked = true
+                viewGrid = false
+                applyViewType()
+                true
+            }
+            R.id.action_view_grid -> {
+                item.isChecked = true
+                viewGrid = true
+                applyViewType()
+                true
+            }
+            R.id.action_sort_by_name -> {
+                item.isChecked = true
+                sortBy = SORT_NAME
+                render(false)
+                true
+            }
+            R.id.action_sort_by_type -> {
+                item.isChecked = true
+                sortBy = SORT_TYPE
+                render(false)
+                true
+            }
+            R.id.action_sort_by_size -> {
+                item.isChecked = true
+                sortBy = SORT_SIZE
+                render(false)
+                true
+            }
+            R.id.action_sort_by_last_modified -> {
+                item.isChecked = true
+                sortBy = SORT_MODIFIED
+                render(false)
+                true
+            }
+            R.id.action_sort_order_ascending -> {
+                sortAscending = !sortAscending
+                item.isChecked = sortAscending
+                render(false)
+                true
+            }
+            R.id.action_sort_directories_first -> {
+                sortDirectoriesFirst = !sortDirectoriesFirst
+                item.isChecked = sortDirectoriesFirst
+                render(false)
+                true
+            }
+            R.id.action_new_task -> {
+                fileList.openInNewTask(Paths.get(directory))
+                true
+            }
+            R.id.action_navigate_up -> {
+                val folder = currentFolder
+                if (folder != null) {
+                    val parent = parentFolder(folder)
+                    if (parent != null) showVideos(parent) else showFolders()
+                }
+                true
+            }
+            R.id.action_refresh -> {
+                loadVideos()
+                true
+            }
+            R.id.action_select_all -> {
+                adapter.rows.forEach { selectedKeys.add(it.key) }
+                updateActionMode()
+                adapter.notifyDataSetChanged()
+                true
+            }
+            R.id.action_copy_path -> {
+                fileList.copyPath(Paths.get(directory))
+                true
+            }
+            R.id.action_open_in_terminal -> {
+                Terminal.open(directory, requireContext())
+                true
+            }
+            R.id.action_add_bookmark -> {
+                fileList.addBookmarkExternal(Paths.get(directory))
+                true
+            }
+            R.id.action_create_shortcut -> {
+                fileList.createShortcutExternal(Paths.get(directory))
+                true
+            }
+            else -> false
+        }
+    }
+
     private fun updatePasteBar(pasteState: PasteState) {
         val files = pasteState.files
         if (files.isEmpty()) {
@@ -515,6 +664,9 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
 
     private fun render(scrollToTop: Boolean) {
         lastVideos = videos
+        if (loaded) {
+            swipeRefreshLayout.isRefreshing = false
+        }
         val folder = currentFolder
         val rootTitle = getString(R.string.video_browser_title)
         val storageName = storageName()
@@ -535,10 +687,10 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         }
         val folderRows = children.entries
             .map { entry -> entry to entry.value.maxOf { it.modified } }
-            .sortedByDescending { it.second }
             .map { (entry, latest) ->
                 Row(
                     entry.key, entry.value,
+                    File(entry.key).name, entry.value.sumOf { it.size }, latest,
                     getString(
                         R.string.video_browser_folder_title, File(entry.key).name,
                         entry.value.size
@@ -549,7 +701,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                     null
                 ) { showVideos(entry.key) }
             }
-        val videoRows = direct.sortedByDescending { it.modified }
+        val videoRows = direct
             .map { video ->
                 val resolution = if (video.width > 0 && video.height > 0) {
                     "${video.width}×${video.height}   "
@@ -558,6 +710,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 }
                 Row(
                     video.path, listOf(video),
+                    video.name, video.size, video.modified,
                     video.name,
                     resolution + formatDuration(video.duration) + "\n" +
                         video.size.asFileSize().formatHumanReadable(requireContext()) + "   " +
@@ -565,7 +718,13 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                     video
                 ) { openVideo(video) }
             }
-        val rows: List<Row> = folderRows + videoRows
+        val sortedFolderRows = sortRows(folderRows)
+        val sortedVideoRows = sortRows(videoRows)
+        val rows: List<Row> = if (sortDirectoriesFirst) {
+            sortedFolderRows + sortedVideoRows
+        } else {
+            sortRows(folderRows + videoRows)
+        }
         toolbar.title = if (folder == null) rootTitle else File(folder).name
         toolbar.subtitle = when {
             videoRows.isEmpty() -> getString(R.string.video_browser_folder_count, folderRows.size)
@@ -646,6 +805,8 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         }
         actionMode.title = getString(R.string.file_list_select_title_format, selectedKeys.size)
         actionMode.setMenuResource(R.menu.video_browser_select)
+        actionMode.menu.findItem(R.id.action_encrypt)?.isVisible =
+            adapter.rows.none { it.key in selectedKeys && it.video == null }
         if (!actionMode.isActive) {
             actionMode.start(object : ToolbarActionMode.Callback {
                 override fun onToolbarActionModeMenuItemClicked(
@@ -692,6 +853,10 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
             }
             R.id.action_archive -> {
                 withSelectedFileItems { fileList, files -> fileList.archiveExternal(files) }
+                true
+            }
+            R.id.action_encrypt -> {
+                withSelectedFileItems { fileList, files -> fileList.encryptExternal(files) }
                 true
             }
             R.id.action_delete -> {
@@ -826,7 +991,8 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                     if (holder.thumbnailImage.tag === video) {
                         holder.thumbnailImage.setImageBitmap(bitmap)
                         holder.thumbnailImage.visibility = View.VISIBLE
-                        holder.iconImage.visibility = View.GONE
+                        holder.iconImage.visibility = if (viewGrid) View.VISIBLE else View.GONE
+                        holder.thumbnailIconImage?.visibility = View.GONE
                     }
                 }
             }
@@ -885,10 +1051,14 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     private inner class RowAdapter : RecyclerView.Adapter<RowAdapter.ViewHolder>() {
         var rows: List<Row> = emptyList()
 
+        override fun getItemViewType(position: Int): Int = if (viewGrid) 1 else 0
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
             ViewHolder(
-                LayoutInflater.from(parent.context)
-                    .inflate(R.layout.file_item_list, parent, false)
+                LayoutInflater.from(parent.context).inflate(
+                    if (viewType == 1) R.layout.file_item_grid else R.layout.file_item_list,
+                    parent, false
+                )
             )
 
         override fun getItemCount(): Int = rows.size
@@ -896,7 +1066,7 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val row = rows[position]
             holder.nameText.text = row.title
-            holder.descriptionText.text = row.description
+            holder.descriptionText?.text = row.description
             holder.itemLayout.isChecked = row.key in selectedKeys
             holder.itemView.setOnClickListener {
                 if (selectedKeys.isEmpty()) row.onClick() else toggleSelection(row)
@@ -906,19 +1076,33 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
                 true
             }
             holder.iconLayout.setOnClickListener { toggleSelection(row) }
+            holder.menuButton.setOnClickListener { showItemActions(row.key) }
             val video = row.video
             holder.thumbnailImage.tag = video
             holder.thumbnailImage.visibility = View.GONE
+            holder.directoryThumbnailImage?.visibility =
+                if (video == null) View.VISIBLE else View.GONE
+            holder.thumbnailOutlineView?.visibility =
+                if (video == null) View.GONE else View.VISIBLE
             holder.iconImage.visibility = View.VISIBLE
             holder.iconImage.setImageResource(
                 if (video == null) R.drawable.file_directory_icon else R.drawable.file_video_icon
             )
+            holder.thumbnailIconImage?.apply {
+                if (video == null) {
+                    visibility = View.GONE
+                } else {
+                    visibility = View.VISIBLE
+                    setImageResource(R.drawable.file_video_icon)
+                }
+            }
             if (video != null) {
                 val cached = thumbnailCache.get(thumbnailKey(video))
                 if (cached != null) {
                     holder.thumbnailImage.setImageBitmap(cached)
                     holder.thumbnailImage.visibility = View.VISIBLE
-                    holder.iconImage.visibility = View.GONE
+                    holder.iconImage.visibility = if (viewGrid) View.VISIBLE else View.GONE
+                    holder.thumbnailIconImage?.visibility = View.GONE
                 } else {
                     loadThumbnail(holder, video)
                 }
@@ -926,27 +1110,36 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
         }
 
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-            val itemLayout: CheckableForegroundLinearLayout = itemView as CheckableForegroundLinearLayout
+            val itemLayout: CheckableForegroundLinearLayout =
+                itemView as CheckableForegroundLinearLayout
             val iconLayout: View = itemView.findViewById(R.id.iconLayout)
             val iconImage: ImageView = itemView.findViewById(R.id.iconImage)
             val thumbnailImage: ImageView = itemView.findViewById(R.id.thumbnailImage)
             val nameText: TextView = itemView.findViewById(R.id.nameText)
-            val descriptionText: TextView = itemView.findViewById(R.id.descriptionText)
+            val descriptionText: TextView? = itemView.findViewById(R.id.descriptionText)
+            val directoryThumbnailImage: ImageView? =
+                itemView.findViewById(R.id.directoryThumbnailImage)
+            val thumbnailOutlineView: View? = itemView.findViewById(R.id.thumbnailOutlineView)
+            val thumbnailIconImage: ImageView? = itemView.findViewById(R.id.thumbnailIconImage)
+            val menuButton: View = itemView.findViewById(R.id.menuButton)
 
             init {
                 itemView.findViewById<View>(R.id.appIconBadgeImage).visibility = View.GONE
                 itemView.findViewById<View>(R.id.badgeImage).visibility = View.GONE
-                itemView.findViewById<View>(R.id.menuButton).visibility = View.GONE
-                itemView.setPaddingRelative(
-                    itemView.paddingStart, itemView.paddingTop,
-                    (16 * resources.displayMetrics.density).toInt(), itemView.paddingBottom
-                )
             }
         }
     }
 
     companion object {
         private const val THUMBNAIL_SIZE = 192
+        private const val SORT_NAME = 0
+        private const val SORT_TYPE = 1
+        private const val SORT_SIZE = 2
+        private const val SORT_MODIFIED = 3
+        private var viewGrid = false
+        private var sortBy = SORT_MODIFIED
+        private var sortAscending = false
+        private var sortDirectoriesFirst = true
         private val thumbnailCache = android.util.LruCache<String, Bitmap>(400)
         private var cachedExtras: List<Video>? = null
         private var lastVideos: List<Video> = emptyList()
