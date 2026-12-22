@@ -251,7 +251,6 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     }
 
     private fun openInFileList(path: Path) {
-        drawerLayout.closeDrawer(GravityCompat.START, false)
         (requireActivity() as FileListActivity).showFileList(path)
     }
 

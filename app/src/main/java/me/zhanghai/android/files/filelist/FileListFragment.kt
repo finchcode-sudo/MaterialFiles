@@ -1743,8 +1743,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     override fun openVideoBrowser() {
-        binding.drawerLayout?.closeDrawer(GravityCompat.START, false)
+        // Keep this drawer open until the video page is in place, so the drawer never flashes shut.
         (requireActivity() as FileListActivity).showVideoBrowser()
+        binding.root.post { binding.drawerLayout?.closeDrawer(GravityCompat.START, false) }
     }
 
     private fun ensureStorageAccess() {
