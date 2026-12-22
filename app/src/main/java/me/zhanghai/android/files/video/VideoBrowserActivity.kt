@@ -188,6 +188,9 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
                 drawerBackCallback.isEnabled = false
             }
         })
+        // Show the previous result on the very first frame, so switching here is instant.
+        videos = lastVideos
+        loaded = lastVideos.isNotEmpty()
         render(true)
         loadVideos()
     }
@@ -432,6 +435,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
     }
 
     private fun render(scrollToTop: Boolean) {
+        lastVideos = videos
         val folder = currentFolder
         val rootTitle = getString(R.string.video_browser_title)
         val storageName = storageName()
@@ -785,6 +789,7 @@ class VideoBrowserActivity : AppActivity(), NavigationFragment.Listener {
     companion object {
         private const val THUMBNAIL_SIZE = 192
         private var cachedExtras: List<Video>? = null
+        private var lastVideos: List<Video> = emptyList()
         private val BREADCRUMB_ROOT_PATH: Path = Paths.get("/")
         private const val MAX_SCAN_DEPTH = 12
         private val VIDEO_EXTENSIONS = setOf(
