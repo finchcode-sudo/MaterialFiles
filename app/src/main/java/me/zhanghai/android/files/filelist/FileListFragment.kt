@@ -301,7 +301,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         addOnBackPressedCallback(overlayActionMode.onBackPressedCallback)
         addOnBackPressedCallback(SpeedDialViewOnBackPressedCallback(binding.speedDialView))
         binding.drawerLayout?.let {
-            addOnBackPressedCallback(DrawerLayoutOnBackPressedCallback(it))
+            addOnBackPressedCallback(
+                DrawerLayoutOnBackPressedCallback(it, requireActivity().onBackPressedDispatcher)
+            )
         }
 
         if (!viewModel.hasTrail) {

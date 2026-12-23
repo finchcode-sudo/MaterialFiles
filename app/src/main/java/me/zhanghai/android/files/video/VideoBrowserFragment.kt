@@ -49,6 +49,7 @@ import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.compat.getDescriptionCompat
 import me.zhanghai.android.files.app.storageManager
 import me.zhanghai.android.files.navigation.NavigationFragment
+import me.zhanghai.android.files.ui.DrawerLayoutOnBackPressedCallback
 import me.zhanghai.android.files.ui.CheckableForegroundLinearLayout
 import me.zhanghai.android.files.ui.OverlayToolbarActionMode
 import me.zhanghai.android.files.ui.ToolbarActionMode
@@ -102,7 +103,6 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
     private lateinit var recyclerView: RecyclerView
     private lateinit var emptyView: TextView
     private lateinit var backCallback: OnBackPressedCallback
-    private lateinit var drawerBackCallback: OnBackPressedCallback
     private val adapter = RowAdapter()
     private val thumbnailExecutor = Executors.newFixedThreadPool(2)
     private var videos: List<Video> = emptyList()
@@ -208,22 +208,9 @@ class VideoBrowserFragment : Fragment(), NavigationFragment.Listener {
             }
         }
         dispatcher.addCallback(viewLifecycleOwner, backCallback)
-        drawerBackCallback = object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() {
-                drawerLayout.closeDrawer(GravityCompat.START)
-            }
-        }
+        val drawerBackCallback = DrawerLayoutOnBackPressedCallback(drawerLayout, dispatcher)
         dispatcher.addCallback(viewLifecycleOwner, drawerBackCallback)
         dispatcher.addCallback(viewLifecycleOwner, actionMode.onBackPressedCallback)
-        drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
-            override fun onDrawerOpened(drawerView: View) {
-                drawerBackCallback.isEnabled = true
-            }
-
-            override fun onDrawerClosed(drawerView: View) {
-                drawerBackCallback.isEnabled = false
-            }
-        })
         pasteToolbar = view.findViewById(R.id.pasteToolbar)
         pasteToolbar.inflateMenu(R.menu.file_list_paste)
         val fileList = (requireActivity() as FileListActivity).fileListFragment()
