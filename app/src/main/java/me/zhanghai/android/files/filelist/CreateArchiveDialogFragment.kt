@@ -125,6 +125,9 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         deleteSourceCheck.isChecked = false
         separateCheck.isChecked = false
         separateCheck.isVisible = args.files.size > 1
+        separateCheck.setOnCheckedChangeListener { _, isChecked ->
+            nameLayout.isVisible = !isChecked
+        }
 
         val dialog = MaterialAlertDialogBuilder(context, R.style.MaterialDialog)
             .setCustomTitle(createTitleView(context))
@@ -282,7 +285,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         nameLayout.error = null
         passwordLayout.error = null
         val baseName = stripArchiveExtension(nameEdit.text?.toString().orEmpty().trim())
-        if (baseName.isEmpty()) {
+        val separate = separateCheck.isChecked && args.files.size > 1
+        if (!separate && baseName.isEmpty()) {
             nameLayout.error = getString(R.string.file_name_error_empty)
             return
         }
@@ -296,10 +300,10 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             else -> "zip"
         }
         val splitSize = splitOptions[splitAuto.text.toString()] ?: 0L
-        if (listener.hasFileWithName(name) ||
+        if (!separate && (listener.hasFileWithName(name) ||
             (splitSize > 0L && (1..MAX_SPLIT_VOLUMES_TO_CHECK).any {
                 listener.hasFileWithName("$name.%03d".format(it))
-            })) {
+            }))) {
             nameLayout.error = getString(R.string.file_name_error_already_exists)
             return
         }
@@ -327,7 +331,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             .putBoolean(KEY_SOLID, solid)
             .apply()
         val deleteSources = deleteSourceCheck.isChecked
-        if (separateCheck.isChecked && args.files.size > 1) {
+        if (separate) {
             val extension = name.removePrefix(baseName)
             for (file in args.files.toList()) {
                 val fileName = file.path.fileName.toString()
