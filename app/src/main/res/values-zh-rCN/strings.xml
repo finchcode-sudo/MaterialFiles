@@ -663,6 +663,7 @@
     <string name="file_create_archive_separate">为每个文件创建单独压缩包</string>
     <string name="file_create_archive_creating">正在创建压缩包…</string>
     <string name="file_job_archive_progress_title">正在压缩：</string>
+    <string name="file_job_archive_progress_batch_format">已完成 %1$d/%2$d</string>
     <string name="file_job_archive_progress_percent_format">%1$d%%</string>
     <string name="file_job_archive_progress_background">后台运行</string>
     <string name="file_job_archive_progress_keep_screen_on">保持屏幕常亮</string>

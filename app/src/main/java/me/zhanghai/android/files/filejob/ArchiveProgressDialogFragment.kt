@@ -66,7 +66,13 @@ class ArchiveProgressDialogFragment : AppCompatDialogFragment() {
             dismissAllowingStateLoss()
             return
         }
-        nameText.text = progress.fileName
+        nameText.text = if (progress.total > 0) {
+            getString(
+                R.string.file_job_archive_progress_batch_format, progress.done, progress.total
+            )
+        } else {
+            progress.fileName
+        }
         percentText.text =
             getString(R.string.file_job_archive_progress_percent_format, progress.percent)
         progressIndicator.setProgressCompat(progress.percent, true)

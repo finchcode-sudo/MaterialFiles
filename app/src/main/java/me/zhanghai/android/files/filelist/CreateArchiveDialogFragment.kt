@@ -15,6 +15,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.filejob.ArchiveBatch
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.layoutInflater
@@ -333,6 +334,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         val deleteSources = deleteSourceCheck.isChecked
         if (separate) {
             val extension = name.removePrefix(baseName)
+            val batch = ArchiveBatch(args.files.size)
             for (file in args.files.toList()) {
                 val fileName = file.path.fileName.toString()
                 val single = fileItemSetOf(file)
@@ -340,13 +342,13 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
                 listener.archive(
                     single, fileBase + extension,
                     format, filter, password, splitSize, compressionLevel, encryptFileNames, solid,
-                    deleteSources
+                    deleteSources, batch
                 )
             }
         } else {
             listener.archive(
                 args.files, name, format, filter, password, splitSize, compressionLevel,
-                encryptFileNames, solid, deleteSources
+                encryptFileNames, solid, deleteSources, null
             )
         }
         dismiss()
@@ -391,7 +393,8 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
             compressionLevel: Int,
             encryptFileNames: Boolean,
             sevenZipSolid: Boolean,
-            deleteSources: Boolean
+            deleteSources: Boolean,
+            batch: ArchiveBatch?
         )
     }
 }

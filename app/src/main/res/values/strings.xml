@@ -827,6 +827,7 @@
     <string name="file_create_archive_separate">Create separate archive for each file</string>
     <string name="file_create_archive_creating">Creating archive…</string>
     <string name="file_job_archive_progress_title">Compressing:</string>
+    <string name="file_job_archive_progress_batch_format">Done %1$d/%2$d</string>
     <string name="file_job_archive_progress_percent_format">%1$d%%</string>
     <string name="file_job_archive_progress_background">Run in background</string>
     <string name="file_job_archive_progress_keep_screen_on">Keep screen on</string>

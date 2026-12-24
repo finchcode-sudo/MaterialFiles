@@ -55,6 +55,7 @@ import java8.nio.file.Paths
 import kotlin.math.roundToInt
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.filejob.ArchiveBatch
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.clipboardManager
 import me.zhanghai.android.files.compat.checkSelfPermissionCompat
@@ -1270,12 +1271,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         compressionLevel: Int,
         encryptFileNames: Boolean,
         sevenZipSolid: Boolean,
-        deleteSources: Boolean
+        deleteSources: Boolean,
+        batch: ArchiveBatch?
     ) {
         val archiveFile = viewModel.currentPath.resolve(name)
         FileJobService.archive(
             makePathListForJob(files), archiveFile, format, filter, password, splitSize,
-            compressionLevel, encryptFileNames, sevenZipSolid, deleteSources, requireContext()
+            compressionLevel, encryptFileNames, sevenZipSolid, deleteSources, batch,
+            requireContext()
         )
         viewModel.selectFiles(files, false)
     }

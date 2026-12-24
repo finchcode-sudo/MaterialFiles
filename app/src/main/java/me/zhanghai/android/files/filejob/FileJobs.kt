@@ -641,7 +641,8 @@ class ArchiveFileJob(
     private val encryptFileNames: Boolean = false,
     // 7z only; libarchive always writes solid archives, so non-solid goes through 7-Zip-JBinding.
     private val sevenZipSolid: Boolean = true,
-    private val deleteSources: Boolean = false
+    private val deleteSources: Boolean = false,
+    private val batch: ArchiveBatch? = null
 ) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
@@ -664,14 +665,17 @@ class ArchiveFileJob(
         } finally {
             ArchiveProgressRegistry.get(id)?.let { it.value = it.value.copy(finished = true) }
             ArchiveProgressRegistry.remove(id)
+            batch?.onJobFinished()
         }
     }
 
     @Throws(IOException::class)
     private fun runArchive() {
-        BackgroundActivityStarter.startActivityIfInForeground(
-            ArchiveProgressDialogActivity.createIntent(id), service
-        )
+        if (batch == null || batch.claimDialog()) {
+            BackgroundActivityStarter.startActivityIfInForeground(
+                ArchiveProgressDialogActivity.createIntent(batch?.id ?: id), service
+            )
+        }
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, archiveFile)
         // libarchive's 7z writer can neither encrypt nor write non-solid archives.

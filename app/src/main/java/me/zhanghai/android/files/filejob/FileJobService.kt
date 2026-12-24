@@ -159,15 +159,15 @@ class FileJobService : Service() {
             encryptFileNames: Boolean,
             sevenZipSolid: Boolean,
             deleteSources: Boolean,
+            batch: ArchiveBatch?,
             context: Context
         ) {
-            startJob(
-                ArchiveFileJob(
-                    sources, archiveFile, format, filter, password, splitSize, compressionLevel,
-                    encryptFileNames, sevenZipSolid, deleteSources
-                ),
-                context
+            val job = ArchiveFileJob(
+                sources, archiveFile, format, filter, password, splitSize, compressionLevel,
+                encryptFileNames, sevenZipSolid, deleteSources, batch
             )
+            batch?.jobIds?.add(job.id)
+            startJob(job, context)
         }
 
         fun encrypt(
@@ -258,6 +258,12 @@ class FileJobService : Service() {
 
         @MainThread
         fun cancelJob(id: Int) {
+            val batch = ArchiveProgressRegistry.getBatch(id)
+            if (batch != null) {
+                batch.cancel()
+                batch.jobIds.forEach { cancelJob(it) }
+                return
+            }
             pendingJobs.removeFirst { it.id == id }
             instance?.cancelJob(id)
         }
