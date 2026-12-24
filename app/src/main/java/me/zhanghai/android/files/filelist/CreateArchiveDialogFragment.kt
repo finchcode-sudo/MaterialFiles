@@ -9,6 +9,7 @@ package me.zhanghai.android.files.filelist
 import android.app.Dialog
 import android.os.Bundle
 import android.widget.ArrayAdapter
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
@@ -123,6 +124,7 @@ class CreateArchiveDialogFragment : androidx.fragment.app.DialogFragment() {
         separateCheck = root.findViewById(R.id.separateArchiveCheckBox)
         deleteSourceCheck.isChecked = false
         separateCheck.isChecked = false
+        separateCheck.isVisible = args.files.size > 1
 
         val dialog = MaterialAlertDialogBuilder(context, R.style.MaterialDialog)
             .setCustomTitle(createTitleView(context))
