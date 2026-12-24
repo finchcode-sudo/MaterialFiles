@@ -32,6 +32,10 @@ class FileJobService : Service() {
 
     private val executorService = Executors.newCachedThreadPool()
 
+    // Compressing is memory hungry, so only a limited number of archive jobs run at once and the
+    // rest wait in the queue.
+    private val archiveExecutorService = Executors.newFixedThreadPool(MAX_CONCURRENT_ARCHIVE_JOBS)
+
     private val runningJobs = mutableMapOf<FileJob, Future<*>>()
 
     override fun onCreate() {
@@ -56,7 +60,8 @@ class FileJobService : Service() {
     private fun startJob(job: FileJob) {
         // Synchronize on runningJobs to prevent a job from removing itself before being added.
         synchronized(runningJobs) {
-            val future = executorService.submit {
+            val executor = if (job is ArchiveFileJob) archiveExecutorService else executorService
+            val future = executor.submit {
                 job.runOn(this)
                 synchronized(runningJobs) {
                     runningJobs.remove(job)
@@ -95,6 +100,8 @@ class FileJobService : Service() {
     }
 
     companion object {
+        private const val MAX_CONCURRENT_ARCHIVE_JOBS = 10
+
         private var instance: FileJobService? = null
 
         private val pendingJobs = mutableListOf<FileJob>()
