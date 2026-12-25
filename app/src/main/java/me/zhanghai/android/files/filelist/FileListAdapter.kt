@@ -328,64 +328,38 @@ class FileListAdapter(
             if (isDirectory) {
                 val countFormat = R.string.file_item_directory_count_format
                 val modifiedMillis = attributes.lastModifiedTime().toMillis()
-                val cached = directoryItemCounts[path]?.takeIf {
-                    it.first == modifiedMillis &&
-                        System.currentTimeMillis() - (directoryInfoTimes[path] ?: 0L) < 30_000L
-                }?.second
+                val cached = directoryItemCounts[path]
+                val isFresh = cached != null && cached.first == modifiedMillis &&
+                    System.currentTimeMillis() - (directoryInfoTimes[path] ?: 0L) < 30_000L
                 descriptionText.tag = path
                 val fullDate = java.text.SimpleDateFormat(
                     "yyyy年M月d日  HH:mm", java.util.Locale.getDefault()
                 ).format(java.util.Date(modifiedMillis))
                 val nameWithoutCount = file.name
-                fun describe(info: Pair<Int, Long>): String {
+                fun describe(count: Int, size: Long?) {
                     holder.nameText.text = nameWithoutCount + "  (" +
-                        context.getString(countFormat, info.first) + ")"
-                    return fullDate + descriptionSeparator +
-                        info.second.asFileSize().formatHumanReadable(context)
+                        context.getString(countFormat, count) + ")"
+                    descriptionText.text = fullDate + descriptionSeparator +
+                        (size?.asFileSize()?.formatHumanReadable(context) ?: "…")
                 }
+                // Show the old values while recalculating.
                 if (cached != null) {
-                    descriptionText.text = describe(cached)
+                    describe(cached.second.first, cached.second.second)
                 } else {
                     descriptionText.text = fullDate
-                    if (path.isLinuxPath) {
-                        val pathString = path.toString()
-                        directoryCountExecutor.execute {
-                            val root = java.io.File(pathString)
-                            val count = root.list()?.size
-                            if (count != null) {
-                                var size = 0L
-                                val stack = java.util.ArrayDeque<java.io.File>()
-                                stack.push(root)
-                                while (stack.isNotEmpty()) {
-                                    val children = stack.pop().listFiles() ?: continue
-                                    for (child in children) {
-                                        val isLink = try {
-                                            android.system.OsConstants.S_ISLNK(
-                                                android.system.Os.lstat(child.path).st_mode
-                                            )
-                                        } catch (e: Exception) {
-                                            false
-                                        }
-                                        if (isLink) {
-                                            continue
-                                        }
-                                        if (child.isDirectory) {
-                                            stack.push(child)
-                                        } else {
-                                            size += child.length()
-                                        }
-                                    }
-                                }
-                                val info = count to size
-                                directoryItemCounts[path] = modifiedMillis to info
-                                directoryInfoTimes[path] = System.currentTimeMillis()
-                                descriptionText.post {
-                                    if (descriptionText.tag == path) {
-                                        descriptionText.text = describe(info)
-                                    }
-                                }
+                }
+                if (!isFresh && path.isLinuxPath) {
+                    val update = { count: Int, size: Long? ->
+                        descriptionText.post {
+                            if (descriptionText.tag == path) {
+                                describe(count, size)
                             }
                         }
+                        Unit
+                    }
+                    // A folder already being calculated only needs its latest view.
+                    if (directoryUpdates.put(path, update) == null) {
+                        loadDirectoryInfo(path, modifiedMillis, cached?.second?.second)
                     }
                 }
             } else {
@@ -461,6 +435,47 @@ class FileListAdapter(
         }
     }
 
+    private fun loadDirectoryInfo(path: Path, modifiedMillis: Long, oldSize: Long?) {
+        val root = java.io.File(path.toString())
+        // Counting is quick, so it doesn't wait behind the slow size calculations.
+        directoryCountExecutor.execute {
+            val count = root.list()?.size
+            if (count == null) {
+                directoryUpdates.remove(path)
+                return@execute
+            }
+            directoryUpdates[path]?.invoke(count, oldSize)
+            directorySizeExecutor.execute {
+                var size = 0L
+                val stack = java.util.ArrayDeque<java.io.File>()
+                stack.push(root)
+                while (stack.isNotEmpty()) {
+                    val children = stack.pop().listFiles() ?: continue
+                    for (child in children) {
+                        val isLink = try {
+                            android.system.OsConstants.S_ISLNK(
+                                android.system.Os.lstat(child.path).st_mode
+                            )
+                        } catch (e: Exception) {
+                            false
+                        }
+                        if (isLink) {
+                            continue
+                        }
+                        if (child.isDirectory) {
+                            stack.push(child)
+                        } else {
+                            size += child.length()
+                        }
+                    }
+                }
+                directoryItemCounts[path] = modifiedMillis to (count to size)
+                directoryInfoTimes[path] = System.currentTimeMillis()
+                directoryUpdates.remove(path)?.invoke(count, size)
+            }
+        }
+    }
+
     override fun getPopupText(view: View, position: Int): CharSequence {
         val file = getItem(position)
         return when (sortOptions.by) {
@@ -483,7 +498,11 @@ class FileListAdapter(
             java.util.concurrent.ConcurrentHashMap<Path, Pair<Long, Pair<Int, Long>>>()
         // A folder's mtime does not change when a file inside it grows, so cached sizes expire.
         private val directoryInfoTimes = java.util.concurrent.ConcurrentHashMap<Path, Long>()
-        private val directoryCountExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        private val directoryCountExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private val directorySizeExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        // Folders being calculated -> how to show the result.
+        private val directoryUpdates =
+            java.util.concurrent.ConcurrentHashMap<Path, (Int, Long?) -> Unit>()
 
         private val CALLBACK = object : DiffUtil.ItemCallback<FileItem>() {
             override fun areItemsTheSame(oldItem: FileItem, newItem: FileItem): Boolean =
