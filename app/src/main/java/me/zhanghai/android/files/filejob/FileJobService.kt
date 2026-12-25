@@ -177,8 +177,10 @@ class FileJobService : Service() {
             startJob(EncryptFileJob(sources, password, decrypt, randomizeName), context)
         }
 
-        fun copy(sources: List<Path>, targetDirectory: Path, context: Context) {
-            startJob(CopyFileJob(sources, targetDirectory), context)
+        fun copy(sources: List<Path>, targetDirectory: Path, context: Context): CopyFileJob {
+            val job = CopyFileJob(sources, targetDirectory)
+            startJob(job, context)
+            return job
         }
 
         fun create(path: Path, createDirectory: Boolean, context: Context) {

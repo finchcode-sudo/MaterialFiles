@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.viewer.saveas
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Environment
@@ -31,12 +32,16 @@ import me.zhanghai.android.files.filejob.SaveFileJob
 import me.zhanghai.android.files.filejob.SaveResult
 import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.util.saveAsPath
+import me.zhanghai.android.files.util.saveAsPaths
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 
 class SaveAsActivity : AppActivity() {
     private val createFileLauncher =
         registerForActivityResult(FileListActivity.CreateFileContract(), ::onCreateFileResult)
+
+    private val openDirectoryLauncher =
+        registerForActivityResult(FileListActivity.OpenDirectoryContract(), ::onDirectoryResult)
 
     private var saveJob: SaveFileJob? = null
 
@@ -46,6 +51,19 @@ class SaveAsActivity : AppActivity() {
         super.onCreate(savedInstanceState)
 
         val intent = intent
+        val initialPath =
+            Paths.get(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
+            )
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            if (intent.saveAsPaths.isEmpty()) {
+                showToast(R.string.save_as_error)
+                finish()
+                return
+            }
+            openDirectoryLauncher.launch(initialPath)
+            return
+        }
         val mimeType = intent.type?.asMimeTypeOrNull() ?: MimeType.ANY
         val path = intent.saveAsPath
         if (path == null) {
@@ -54,10 +72,6 @@ class SaveAsActivity : AppActivity() {
             return
         }
         val title = path.fileName.toString()
-        val initialPath =
-            Paths.get(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
-            )
         createFileLauncher.launch(Triple(mimeType, title, initialPath))
     }
 
@@ -74,6 +88,20 @@ class SaveAsActivity : AppActivity() {
             val saveResult = job.resultFlow.filterNotNull().first()
             isResultHandled = true
             onSaveResult(saveResult)
+        }
+    }
+
+    private fun onDirectoryResult(directory: Path?) {
+        if (directory == null) {
+            finish()
+            return
+        }
+        // Stay alive until the job is done, because our access to the shared files ends with us.
+        val job = FileJobService.copy(intent.saveAsPaths, directory, this)
+        lifecycleScope.launch {
+            val success = job.successFlow.filterNotNull().first()
+            isResultHandled = true
+            onSaveResult(SaveResult(success, directory))
         }
     }
 

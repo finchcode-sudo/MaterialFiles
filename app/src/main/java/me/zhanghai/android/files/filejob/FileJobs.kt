@@ -974,8 +974,22 @@ private fun FileJob.postArchiveNotification(transferInfo: TransferInfo, currentF
 }
 
 class CopyFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
+    // Null while running, then whether the job succeeded.
+    val successFlow = MutableStateFlow<Boolean?>(null)
+
     @Throws(IOException::class)
     override fun run() {
+        var successful = false
+        try {
+            runCopy()
+            successful = true
+        } finally {
+            successFlow.value = successful
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun runCopy() {
         val isExtract = sources.all { it.isArchivePath }
         val scanInfo = scan(
             sources, if (isExtract) {

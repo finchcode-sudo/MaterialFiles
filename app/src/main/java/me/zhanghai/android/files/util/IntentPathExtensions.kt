@@ -48,6 +48,15 @@ val Intent.saveAsPath: Path?
         return uri?.toPathOrNull()
     }
 
+val Intent.saveAsPaths: List<Path>
+    get() =
+        if (action == Intent.ACTION_SEND_MULTIPLE) {
+            getParcelableArrayListExtraSafe<Uri>(Intent.EXTRA_STREAM)
+                ?.mapNotNull { it.toPathOrNull() }.orEmpty()
+        } else {
+            emptyList()
+        }
+
 private fun Uri.toPathOrNull(): Path? =
     when (scheme) {
         ContentResolver.SCHEME_FILE, null -> path?.takeIfNotEmpty()?.let { Paths.get(it) }
