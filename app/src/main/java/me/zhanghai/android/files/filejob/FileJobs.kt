@@ -1752,9 +1752,7 @@ private fun FileJob.open(
             R.plurals.file_job_copy_scan_notification_title_format
         }
     )
-    val cacheDirectory = targetDirectory ?: Paths.get(
-        android.os.Environment.getExternalStorageDirectory().path, "质感文件", "download"
-    )
+    val cacheDirectory = targetDirectory ?: Paths.get(cacheDirectory.path, "open_cache")
     cacheDirectory.createDirectories()
     val targetFileName = getTargetFileName(file)
     val targetFile = cacheDirectory.resolveForeign(targetFileName)

@@ -37,9 +37,19 @@ interface CovariantPath<T : CovariantPath<T>> : Path {
     @Throws(IOException::class)
     override fun toRealPath(vararg options: LinkOption): T
 
-    override fun iterator(): MutableIterator<Path> {
-        throw UnsupportedOperationException()
-    }
+    // Files.createDirectories() iterates the path when more than one level is missing.
+    override fun iterator(): MutableIterator<Path> =
+        object : MutableIterator<Path> {
+            private val iterator = names.iterator()
+
+            override fun hasNext(): Boolean = iterator.hasNext()
+
+            override fun next(): Path = iterator.next()
+
+            override fun remove() {
+                throw UnsupportedOperationException()
+            }
+        }
 
     val names: Iterable<T>
 }
