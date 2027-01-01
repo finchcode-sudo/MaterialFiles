@@ -5,7 +5,8 @@
 
 package me.zhanghai.android.files.filejob
 
-import me.zhanghai.android.files.util.showToast
+import me.zhanghai.android.files.app.BackgroundActivityStarter
+import me.zhanghai.android.files.compat.mainExecutorCompat
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Random
@@ -26,7 +27,12 @@ abstract class FileJob {
             e.printStackTrace()
         } catch (e: Exception) {
             e.printStackTrace()
-            service.showToast(e.toString())
+            val title = e.toString()
+            service.mainExecutorCompat.execute {
+                BackgroundActivityStarter.startActivity(
+                    FileJobStackTraceDialogActivity.createIntent(service, e), title, null, service
+                )
+            }
         } finally {
             service.notificationManager.cancel(id)
         }

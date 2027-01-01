@@ -26,6 +26,10 @@
     native <methods>;
 }
 
+# Readable stack traces
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable
+
 # App
 -keep class me.zhanghai.android.files.** implements androidx.appcompat.view.CollapsibleActionView { *; }
 -keep class me.zhanghai.android.files.provider.common.ByteString { *; }
