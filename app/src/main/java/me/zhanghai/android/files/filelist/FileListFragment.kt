@@ -71,6 +71,11 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.extension
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.file.isPlainTextContent
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.lifecycleScope
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.file.guessFromPath
 import me.zhanghai.android.files.file.HttpStreamServer
@@ -1496,6 +1501,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val mimeType = file.mimeType
         if (!path.isArchivePath && mimeType.isTextLike) {
             openInTextEditor(path, mimeType)
+            return
+        }
+        if (!path.isArchivePath && mimeType == MimeType.GENERIC) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                // May be a remote file, so don't read it on the main thread.
+                if (withContext(Dispatchers.IO) { path.isPlainTextContent() }) {
+                    openInTextEditor(path, MimeType.TEXT_PLAIN)
+                } else {
+                    openFileWithIntent(file, false)
+                }
+            }
             return
         }
         openFileWithIntent(file, false)

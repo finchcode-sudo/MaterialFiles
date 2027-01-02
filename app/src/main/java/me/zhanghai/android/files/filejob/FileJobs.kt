@@ -43,6 +43,7 @@ import me.zhanghai.android.files.app.mainExecutor
 import me.zhanghai.android.files.compat.mainExecutorCompat
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.isPlainTextContent
 import me.zhanghai.android.files.file.isTextLike
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
 import me.zhanghai.android.files.file.archiveVolumeInnerName
@@ -1715,12 +1716,16 @@ class OpenFileJob(
             file, R.string.file_open_from_background_title_format,
             R.string.file_open_from_background_text
         ) { file ->
-            file.fileProviderUri.createViewIntent(mimeType)
+            // Tapping a text file opens the built-in editor, as outside archives.
+            val isText = !withChooser && (mimeType.isTextLike
+                || (mimeType == MimeType.GENERIC && file.isPlainTextContent()))
+            val openType =
+                if (isText && mimeType == MimeType.GENERIC) MimeType.TEXT_PLAIN else mimeType
+            file.fileProviderUri.createViewIntent(openType)
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply {
                     extraPath = file
-                    // Tapping a text file opens the built-in editor, as outside archives.
-                    if (!withChooser && mimeType.isTextLike) {
+                    if (isText) {
                         setClass(service, TextEditorActivity::class.java)
                     }
                 }
