@@ -328,7 +328,11 @@ class FileListAdapter(
             if (isDirectory) {
                 val countFormat = R.string.file_item_directory_count_format
                 val modifiedMillis = attributes.lastModifiedTime().toMillis()
+                val preferences = context.applicationContext
+                    .getSharedPreferences("directory_info", android.content.Context.MODE_PRIVATE)
+                // Fall back to the result saved by an earlier run, and refresh it below.
                 val cached = directoryItemCounts[path]
+                    ?: loadSavedDirectoryInfo(preferences, path)
                 val isFresh = cached != null && cached.first == modifiedMillis &&
                     System.currentTimeMillis() - (directoryInfoTimes[path] ?: 0L) < 30_000L
                 descriptionText.tag = path
@@ -359,7 +363,11 @@ class FileListAdapter(
                     }
                     // A folder already being calculated only needs its latest view.
                     if (directoryUpdates.put(path, update) == null) {
-                        loadDirectoryInfo(path, modifiedMillis, cached?.second?.second)
+                        loadDirectoryInfo(
+                            preferences, path, modifiedMillis, cached?.second?.second
+                        )
+                    } else {
+                        prioritizeDirectorySize(path)
                     }
                 }
             } else {
@@ -435,7 +443,29 @@ class FileListAdapter(
         }
     }
 
-    private fun loadDirectoryInfo(path: Path, modifiedMillis: Long, oldSize: Long?) {
+    private fun loadSavedDirectoryInfo(
+        preferences: android.content.SharedPreferences,
+        path: Path
+    ): Pair<Long, Pair<Int, Long>>? {
+        val values = preferences.getString(path.toString(), null)?.split(',') ?: return null
+        val info = values[0].toLong() to (values[1].toInt() to values[2].toLong())
+        directoryItemCounts[path] = info
+        return info
+    }
+
+    private fun prioritizeDirectorySize(path: Path) {
+        val task = pendingDirectorySizes.find { it.first == path } ?: return
+        if (pendingDirectorySizes.remove(task)) {
+            pendingDirectorySizes.addFirst(task)
+        }
+    }
+
+    private fun loadDirectoryInfo(
+        preferences: android.content.SharedPreferences,
+        path: Path,
+        modifiedMillis: Long,
+        oldSize: Long?
+    ) {
         val root = java.io.File(path.toString())
         // Counting is quick, so it doesn't wait behind the slow size calculations.
         directoryCountExecutor.execute {
@@ -445,7 +475,7 @@ class FileListAdapter(
                 return@execute
             }
             directoryUpdates[path]?.invoke(count, oldSize)
-            directorySizeExecutor.execute {
+            val calculateSize = Runnable {
                 var size = 0L
                 val stack = java.util.ArrayDeque<java.io.File>()
                 stack.push(root)
@@ -471,8 +501,14 @@ class FileListAdapter(
                 }
                 directoryItemCounts[path] = modifiedMillis to (count to size)
                 directoryInfoTimes[path] = System.currentTimeMillis()
+                preferences.edit()
+                    .putString(path.toString(), "$modifiedMillis,$count,$size")
+                    .apply()
                 directoryUpdates.remove(path)?.invoke(count, size)
             }
+            // Last in, first out: the folders bound most recently are the ones on screen.
+            pendingDirectorySizes.addFirst(path to calculateSize)
+            directorySizeExecutor.execute { pendingDirectorySizes.pollFirst()?.second?.run() }
         }
     }
 
@@ -499,7 +535,9 @@ class FileListAdapter(
         // A folder's mtime does not change when a file inside it grows, so cached sizes expire.
         private val directoryInfoTimes = java.util.concurrent.ConcurrentHashMap<Path, Long>()
         private val directoryCountExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-        private val directorySizeExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        private val directorySizeExecutor = java.util.concurrent.Executors.newFixedThreadPool(4)
+        private val pendingDirectorySizes =
+            java.util.concurrent.ConcurrentLinkedDeque<Pair<Path, Runnable>>()
         // Folders being calculated -> how to show the result.
         private val directoryUpdates =
             java.util.concurrent.ConcurrentHashMap<Path, (Int, Long?) -> Unit>()
